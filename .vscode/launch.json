@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Chat with PDF",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/main.py",
+      "args": ["data/tsla-20251231-gen.pdf"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Evaluate (both sets)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/evaluate.py",
+      "args": ["data/tsla-20251231-gen.pdf", "--set", "both", "--unanswerable"],
+      "console": "integratedTerminal"
+    }
+  ]
+}

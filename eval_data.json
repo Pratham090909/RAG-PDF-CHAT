@@ -1,0 +1,246 @@
+{
+  "eval_set": [
+    {
+      "question": "What was Tesla's total revenue for fiscal year 2025?",
+      "expected_answer_contains": [
+        "94,827"
+      ],
+      "expected_pages": [
+        52
+      ]
+    },
+    {
+      "question": "What was Tesla's net income for 2025?",
+      "expected_answer_contains": [
+        "3,855"
+      ],
+      "expected_pages": [
+        52,
+        53,
+        55
+      ]
+    },
+    {
+      "question": "What was Tesla's gross profit for 2025?",
+      "expected_answer_contains": [
+        "17,094"
+      ],
+      "expected_pages": [
+        52
+      ]
+    },
+    {
+      "question": "What were Tesla's total operating expenses in 2025?",
+      "expected_answer_contains": [
+        "12,739"
+      ],
+      "expected_pages": [
+        52
+      ]
+    },
+    {
+      "question": "How much cash and cash equivalents did Tesla have as of December 31, 2025?",
+      "expected_answer_contains": [
+        "16,513"
+      ],
+      "expected_pages": [
+        51
+      ]
+    },
+    {
+      "question": "Who is Tesla's Chief Executive Officer?",
+      "expected_answer_contains": [
+        "Elon Musk"
+      ],
+      "expected_pages": [
+        21,
+        105,
+        138
+      ]
+    },
+    {
+      "question": "Where is Tesla headquartered?",
+      "expected_answer_contains": [
+        "Austin"
+      ],
+      "expected_pages": [
+        0,
+        30
+      ]
+    },
+    {
+      "question": "Where can investors find details about Tesla's material pending legal proceedings?",
+      "expected_answer_contains": [
+        "Note 13"
+      ],
+      "expected_pages": [
+        30,
+        92,
+        93
+      ]
+    },
+    {
+      "question": "By how much did energy generation and storage revenue increase in 2025 compared to 2024?",
+      "expected_answer_contains": [
+        "2.69 billion"
+      ],
+      "expected_pages": [
+        40
+      ]
+    },
+    {
+      "question": "Does Tesla have any mine safety disclosures to report?",
+      "expected_answer_contains": [
+        "not applicable"
+      ],
+      "expected_pages": [
+        30
+      ]
+    }
+  ],
+  "test_set": [
+    {
+      "question": "What was energy generation and storage segment revenue in 2025?",
+      "expected_answer_contains": [
+        "12,771",
+        "12.77"
+      ],
+      "expected_pages": [
+        96
+      ]
+    },
+    {
+      "question": "How much revenue did Tesla earn from the United States in 2025?",
+      "expected_answer_contains": [
+        "47,627",
+        "47.6"
+      ],
+      "expected_pages": [
+        96
+      ]
+    },
+    {
+      "question": "What was gross profit for the energy generation and storage segment in 2025?",
+      "expected_answer_contains": [
+        "3,802",
+        "3.80"
+      ],
+      "expected_pages": [
+        96
+      ]
+    },
+    {
+      "question": "What was selling, general and administrative expense in 2025?",
+      "expected_answer_contains": [
+        "5,834",
+        "5.83"
+      ],
+      "expected_pages": [
+        42
+      ]
+    },
+    {
+      "question": "How many GWh of energy storage products did Tesla deploy in 2025?",
+      "expected_answer_contains": [
+        "46.7"
+      ],
+      "expected_pages": [
+        33
+      ]
+    },
+    {
+      "question": "How much cash, cash equivalents and investments did Tesla end 2025 with?",
+      "expected_answer_contains": [
+        "44.06",
+        "44,06"
+      ],
+      "expected_pages": [
+        33,
+        44
+      ]
+    },
+    {
+      "question": "By how much did total revenues decrease in 2025 compared to 2024?",
+      "expected_answer_contains": [
+        "2.86"
+      ],
+      "expected_pages": [
+        33
+      ]
+    },
+    {
+      "question": "By what percentage did R&D expense increase in 2025?",
+      "expected_answer_contains": [
+        "41%",
+        "41 %",
+        "1.87"
+      ],
+      "expected_pages": [
+        42
+      ]
+    },
+    {
+      "question": "What did total automotive gross margin decrease to in 2025?",
+      "expected_answer_contains": [
+        "17.8"
+      ],
+      "expected_pages": [
+        41
+      ]
+    },
+    {
+      "question": "How much did manufacturing credits reduce cost of energy generation and storage revenue in 2025?",
+      "expected_answer_contains": [
+        "1.12"
+      ],
+      "expected_pages": [
+        61
+      ]
+    },
+    {
+      "question": "What is the estimated useful life range for energy generation and storage systems?",
+      "expected_answer_contains": [
+        "15 to 35",
+        "15-35",
+        "35 years"
+      ],
+      "expected_pages": [
+        67
+      ]
+    },
+    {
+      "question": "When did Tesla convert to a Texas corporation?",
+      "expected_answer_contains": [
+        "June 13, 2024"
+      ],
+      "expected_pages": [
+        56
+      ]
+    },
+    {
+      "question": "Who signed the certification as Chief Financial Officer?",
+      "expected_answer_contains": [
+        "Vaibhav Taneja",
+        "Taneja"
+      ],
+      "expected_pages": [
+        138
+      ]
+    },
+    {
+      "question": "Which of Tesla's primary manufacturing facilities are in Germany and Nevada?",
+      "expected_answer_contains": [
+        "Berlin",
+        "Sparks"
+      ],
+      "expected_pages": [
+        30
+      ]
+    }
+  ],
+  "unanswerable": [
+    "What was Tesla's revenue in 2015?",
+    "How many Cybertrucks were sold in Germany in 2025?",
+    "What is Apple's total revenue for 2025?"
+  ]
+}
