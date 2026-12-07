@@ -1,0 +1,17 @@
+"""Exceptions raised by rag_pdf. Catch ``RAGError`` to handle all of them."""
+
+
+class RAGError(Exception):
+    """Base class for every error this package raises on purpose."""
+
+
+class ConfigurationError(RAGError, ValueError):
+    """A setting is missing or invalid, for example no API key."""
+
+
+class EmptyDocumentError(RAGError, ValueError):
+    """The PDF produced no text to index (often a scanned PDF without OCR)."""
+
+
+class IndexNotBuiltError(RAGError, RuntimeError):
+    """Search was called before a document was indexed."""
