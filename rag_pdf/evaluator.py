@@ -19,6 +19,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from . import prompts
+from .errors import RAGError
 from .llm import CompletionModel, parse_json_object
 from .pipeline import RAGPipeline
 
@@ -46,6 +47,7 @@ class CaseResult:
     answer: str | None = None  # None in retrieval-only runs
     matched_keywords: list[str] = field(default_factory=list)
     judgement: Judgement | None = None
+    error: str | None = None  # set when an LLM call failed for this question
 
     @property
     def first_hit_rank(self) -> int | None:
@@ -113,6 +115,7 @@ class EvalReport:
             "keyword_accuracy": self.accuracy,
             "judge_accuracy": self.judge_accuracy,
             "faithfulness": self.faithfulness,
+            "errors": sum(r.error is not None for r in self.results),
         }
 
     def to_dict(self) -> dict[str, Any]:
@@ -142,6 +145,9 @@ class EvalReport:
                 line += f" | judge {'OK  ' if r.judgement.correct else 'MISS'}"
                 line += "" if r.judgement.faithful else " UNFAITHFUL"
             print(f"{line} | {r.case.question}")
+            if r.error:
+                print(f"    ERROR: {r.error}")
+                continue
             if not r.retrieval_hit:
                 pages = [p + 1 for p in r.retrieved_pages]
                 expected = [p + 1 for p in r.case.expected_pages]
@@ -158,6 +164,7 @@ class UnanswerableResult:
     question: str
     answer: str
     declined: bool
+    error: str | None = None
 
 
 class Evaluator:
@@ -183,31 +190,50 @@ class Evaluator:
         return re.sub(r"[\u00a0\u202f\u2009]", " ", text).lower()
 
     def run(self, cases: list[EvalCase], generate: bool = True) -> EvalReport:
-        """``generate=False`` scores retrieval only (no LLM calls when expansion is off)."""
-        results = []
-        for case in cases:
+        """``generate=False`` scores retrieval only (no LLM calls when expansion is off).
+
+        A question whose LLM call fails (after the client's retries) is recorded with
+        its error and scored as wrong; the run carries on with the next question.
+        """
+        return EvalReport([self._run_case(c, generate) for c in cases], self._final_k)
+
+    def _run_case(self, case: EvalCase, generate: bool) -> CaseResult:
+        result = CaseResult(case, retrieved_pages=[])
+        try:
             # retrieve once, use the same passages for both retrieval and answer scoring
             docs = self._pipeline.retrieve(case.question, final_k=self._final_k)
-            result = CaseResult(case, retrieved_pages=[d.metadata["page"] for d in docs])
+            result.retrieved_pages = [d.metadata["page"] for d in docs]
+            if not generate:
+                return result
+            answer = self._pipeline.generate(case.question, docs).text
+        except RAGError as exc:
+            logger.error("eval question failed", extra={"question": case.question})
+            result.error = str(exc)
             if generate:
-                answer = self._pipeline.generate(case.question, docs).text
-                normalized = self._normalize(answer)
-                result.answer = answer
-                result.matched_keywords = [
-                    k for k in case.expected_answer_contains if k.lower() in normalized
-                ]
+                result.answer = ""
                 if self._judge is not None:
-                    passages = prompts.format_passages(
-                        [(d.metadata["page"] + 1, d.page_content) for d in docs]
-                    )
-                    result.judgement = self._grade(case, passages, answer)
-            results.append(result)
-        return EvalReport(results, self._final_k)
+                    result.judgement = Judgement(False, False, "not graded: the question failed")
+            return result
+
+        normalized = self._normalize(answer)
+        result.answer = answer
+        result.matched_keywords = [
+            k for k in case.expected_answer_contains if k.lower() in normalized
+        ]
+        if self._judge is not None:
+            passages = prompts.format_passages(
+                [(d.metadata["page"] + 1, d.page_content) for d in docs]
+            )
+            result.judgement = self._grade(case, passages, answer)
+        return result
 
     def _grade(self, case: EvalCase, passages: str, answer: str) -> Judgement:
         assert self._judge is not None
         reference = " / ".join(case.expected_answer_contains)
-        reply = self._judge.complete(prompts.judge(case.question, reference, passages, answer))
+        try:
+            reply = self._judge.complete(prompts.judge(case.question, reference, passages, answer))
+        except RAGError as exc:
+            return Judgement(False, False, f"judge call failed: {exc}")
         data = parse_json_object(reply)
         if data is None or "correct" not in data:
             logger.warning("judge reply was not valid JSON", extra={"reply": reply[:200]})
@@ -219,10 +245,15 @@ class Evaluator:
         )
 
     def check_unanswerable(self, questions: list[str]) -> list[UnanswerableResult]:
-        """Questions the document cannot answer: the pipeline should decline, not guess."""
+        """Questions the document cannot answer: the pipeline should decline, not guess.
+        A failed call is not a decline: it is recorded as an error and scored as a miss."""
         results = []
         for q in questions:
-            answer = self._pipeline.ask(q, final_k=self._final_k)
+            try:
+                answer = self._pipeline.ask(q, final_k=self._final_k)
+            except RAGError as exc:
+                results.append(UnanswerableResult(q, "", declined=False, error=str(exc)))
+                continue
             results.append(UnanswerableResult(q, answer.text, declined=not answer.found))
         return results
 
@@ -232,5 +263,7 @@ class Evaluator:
         print(f"Correctly declined: {declined}/{len(results)}\n")
         for r in results:
             print(f"{'OK  ' if r.declined else 'MISS'} | {r.question}")
-            if not r.declined:
+            if r.error:
+                print(f"    ERROR: {r.error}")
+            elif not r.declined:
                 print(f"    answer: {r.answer}")

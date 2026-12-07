@@ -2,7 +2,9 @@
 
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
@@ -10,22 +12,21 @@ from langchain_core.embeddings import Embeddings
 from . import prompts
 from .chunker import SectionChunker, strip_header
 from .config import Config
-from .llm import CompletionModel, LLMClient, QueryRewriter, parse_json_object
+from .index_store import INDEX_SETTINGS, CachedIndex, IndexStore, cache_key
+from .llm import CompletionModel, LLMClient, QueryRewriter, StreamingModel, parse_json_object
 from .loader import PDFLoader
 from .logging_utils import timed
 from .retriever import HybridRetriever, Reranker
+from .streaming import AnswerFieldStream, normalize_spaces
 
 logger = logging.getLogger(__name__)
 
 
 _CITATION_RE = re.compile(r"\[(\d+(?:\s*[,;]\s*\d+)*)\]")
-_ODD_SPACES = re.compile(r"[\u00a0\u2007\u2009\u202f]")
 
 
 def _clean_spaces(text: str) -> str:
-    """Models put no-break and narrow spaces inside numbers (e.g. between "94.83" and
-    "billion"). They look like spaces but break text search and some Windows consoles."""
-    return _ODD_SPACES.sub(" ", text).strip()
+    return normalize_spaces(text).strip()
 
 
 @dataclass
@@ -107,10 +108,32 @@ class RAGPipeline:
         return self._rewriter
 
     # ---- indexing
-    def index_pdf(self, path: str) -> None:
+    def index_pdf(self, path: str) -> bool:
+        """Parse, chunk and embed the PDF, or load all of that from the index cache.
+
+        Returns True when the index came from the cache.
+        """
+        if not Path(path).is_file():
+            raise FileNotFoundError(f"PDF not found: {path}")
+        cfg = self.config
+        store = IndexStore(cfg.cache_dir) if cfg.cache_index else None
         with timed() as t:
-            pages = self._loader.load(path)
-            self.index_documents(pages)
+            key = cache_key(path, cfg) if store else ""
+            cached = store.load(key) if store else None
+            if cached is not None:
+                self._retriever.build(cached.chunks, cached.vectors)
+                self.n_pages = cached.n_pages
+            else:
+                self.index_documents(self._loader.load(path))
+                if store is not None and self._retriever.vectors is not None:
+                    index = CachedIndex(
+                        self.n_pages, self._retriever.chunks, self._retriever.vectors
+                    )
+                    info = {
+                        "pdf": Path(path).name,
+                        **{k: str(getattr(cfg, k)) for k in INDEX_SETTINGS},
+                    }
+                    store.save(key, index, info)
         self.pdf_path = path
         logger.info(
             "indexed pdf",
@@ -118,9 +141,11 @@ class RAGPipeline:
                 "path": path,
                 "pages": self.n_pages,
                 "chunks": self.n_chunks,
+                "from_cache": cached is not None,
                 "latency_ms": t["ms"],
             },
         )
+        return cached is not None
 
     def index_documents(self, pages: list[Document]) -> None:
         """Index page-level documents directly (``metadata["page"]`` must be set)."""
@@ -175,14 +200,26 @@ class RAGPipeline:
         return results
 
     # ---- generation
-    def generate(self, question: str, documents: list[Document], history: str = "") -> Answer:
+    def generate(
+        self,
+        question: str,
+        documents: list[Document],
+        history: str = "",
+        on_token: Callable[[str], None] | None = None,
+    ) -> Answer:
+        """Answer from ``documents``. With ``on_token``, the answer text is passed to it
+        piece by piece as the model writes it (when the LLM supports streaming)."""
         if not documents:
             return Answer(question, prompts.NOT_FOUND, found=False)
         passages = prompts.format_passages(
             [(d.metadata["page"] + 1, d.page_content) for d in documents]
         )
+        prompt = prompts.answer(history, passages, question)
         with timed() as t:
-            reply = self.llm.complete(prompts.answer(history, passages, question))
+            if on_token is not None and isinstance(self.llm, StreamingModel):
+                reply = self._stream_reply(self.llm, prompt, on_token)
+            else:
+                reply = self.llm.complete(prompt)
 
         found, text = self._parse_answer(reply)
         answer = Answer(question=question, text=text, found=found, documents=documents)
@@ -201,6 +238,18 @@ class RAGPipeline:
         )
         return answer
 
+    @staticmethod
+    def _stream_reply(llm: StreamingModel, prompt: str, on_token: Callable[[str], None]) -> str:
+        """Collect the full reply while forwarding the answer text as it arrives."""
+        parser = AnswerFieldStream()
+        parts: list[str] = []
+        for piece in llm.stream(prompt):
+            parts.append(piece)
+            text = parser.feed(piece)
+            if text:
+                on_token(text)
+        return "".join(parts)
+
     def ask(
         self,
         question: str,
@@ -208,8 +257,10 @@ class RAGPipeline:
         *,
         final_k: int | None = None,
         expand: bool | None = None,
+        on_token: Callable[[str], None] | None = None,
     ) -> Answer:
-        return self.generate(question, self.retrieve(question, final_k, expand), history)
+        documents = self.retrieve(question, final_k, expand)
+        return self.generate(question, documents, history, on_token)
 
     @staticmethod
     def _parse_answer(reply: str) -> tuple[bool, str]:

@@ -3,12 +3,14 @@
 import json
 import logging
 import re
+import time
+from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 from . import prompts
 from .config import Config
-from .errors import ConfigurationError
+from .errors import ConfigurationError, LLMError
 from .logging_utils import timed
 
 logger = logging.getLogger(__name__)
@@ -18,6 +20,15 @@ class CompletionModel(Protocol):
     """Anything that turns a prompt into text. Tests pass a fake that implements this."""
 
     def complete(self, prompt: str) -> str: ...
+
+
+@runtime_checkable
+class StreamingModel(Protocol):
+    """A model that can also hand back its reply in pieces as it is generated."""
+
+    def complete(self, prompt: str) -> str: ...
+
+    def stream(self, prompt: str) -> Iterator[str]: ...
 
 
 def parse_json_object(text: str) -> dict[str, Any] | None:
@@ -35,6 +46,13 @@ def parse_json_object(text: str) -> dict[str, Any] | None:
 
 
 class LLMClient:
+    """Groq chat model with a request timeout and automatic retries.
+
+    The Groq SDK retries rate limits (429), timeouts and server errors with exponential
+    backoff and honours the server's Retry-After header. When every retry fails, the
+    error surfaces as ``LLMError`` with the cause attached.
+    """
+
     def __init__(self, config: Config, api_key: str | None = None, model: str | None = None):
         api_key = api_key or config.api_key()
         if not api_key:
@@ -44,15 +62,29 @@ class LLMClient:
         from langchain_groq import ChatGroq  # imported here so tests don't need it loaded
 
         self.model_name = model or config.llm_model
+        self._retries = config.llm_max_retries
         self._llm = ChatGroq(  # type: ignore[call-arg]
             model=self.model_name,
             temperature=config.temperature,
             api_key=api_key,
+            timeout=config.llm_timeout,
+            max_retries=config.llm_max_retries,
+        )
+
+    def _failed(self, exc: Exception) -> LLMError:
+        logger.error("llm call failed", extra={"model": self.model_name, "error": repr(exc)})
+        return LLMError(
+            f"The {self.model_name} request failed after {self._retries} retries: {exc}"
         )
 
     def complete(self, prompt: str) -> str:
+        import groq
+
         with timed() as t:
-            message = self._llm.invoke(prompt)
+            try:
+                message = self._llm.invoke(prompt)
+            except groq.APIError as exc:
+                raise self._failed(exc) from exc
         usage: dict[str, Any] = getattr(message, "usage_metadata", None) or {}
         logger.info(
             "llm call",
@@ -65,11 +97,35 @@ class LLMClient:
         )
         return self._to_text(message.content)
 
+    def stream(self, prompt: str) -> Iterator[str]:
+        """Yield the reply in pieces as the model produces it."""
+        import groq
+
+        start = time.perf_counter()
+        first_token_ms: float | None = None
+        try:
+            for chunk in self._llm.stream(prompt):
+                text = self._to_text(chunk.content, strip=False)
+                if text:
+                    if first_token_ms is None:
+                        first_token_ms = round((time.perf_counter() - start) * 1000, 1)
+                    yield text
+        except groq.APIError as exc:
+            raise self._failed(exc) from exc
+        logger.info(
+            "llm stream",
+            extra={
+                "model": self.model_name,
+                "first_token_ms": first_token_ms,
+                "latency_ms": round((time.perf_counter() - start) * 1000, 1),
+            },
+        )
+
     @staticmethod
-    def _to_text(content: Any) -> str:
+    def _to_text(content: Any, strip: bool = True) -> str:
         if isinstance(content, list):  # some models return content blocks
             content = "".join(b.get("text", "") if isinstance(b, dict) else str(b) for b in content)
-        return str(content).strip()
+        return str(content).strip() if strip else str(content)
 
 
 @dataclass

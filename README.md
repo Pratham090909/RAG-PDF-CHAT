@@ -24,6 +24,9 @@ Each `[n]` points at the passage the fact came from, and the sources list only t
 - **Prompt-injection hardening**: document text is wrapped in delimiter tags that it cannot close, and the model is told to treat it as data.
 - **Conversation memory** with follow-up rewriting. The standalone question and the keyword query come from one LLM call, so a follow-up costs two calls instead of three.
 - **Evaluation harness**: retrieval recall and MRR, keyword accuracy, an **LLM judge** for correctness and faithfulness, abstention on unanswerable questions, and a retrieval-only mode that needs no API key.
+- **Index cache**: the parsed, chunked and embedded document is saved to `.rag_cache/`, keyed by a hash of the PDF and of the indexing settings. Indexing the 10-K drops from 114 s to 0.2 s on later runs. The cache is plain JSON and NumPy files, never pickle, so a tampered cache file cannot run code.
+- **Streaming answers**: the answer is printed as the model writes it. An incremental parser pulls the answer text out of the model's JSON reply, including escapes split across chunks.
+- **Timeouts and retries**: each LLM request has a timeout (the client's default is none), and rate limits and server errors are retried with exponential backoff. A question that still fails is reported without ending the chat, and an evaluation run records the error and continues.
 
 ## How it works
 
@@ -47,6 +50,8 @@ flowchart LR
 | `Tokenizer`, `HybridRetriever`, `Reranker` | `rag_pdf/retriever.py` | hybrid search and reranking |
 | `LLMClient`, `QueryRewriter` | `rag_pdf/llm.py` | Groq calls and question rewriting |
 | `RAGPipeline` | `rag_pdf/pipeline.py` | index, retrieve, generate |
+| `IndexStore` | `rag_pdf/index_store.py` | on-disk index cache, keyed by PDF and settings |
+| `AnswerFieldStream` | `rag_pdf/streaming.py` | live answer text from a streaming JSON reply |
 | `ChatSession` | `rag_pdf/chat.py` | conversation memory |
 | `Evaluator` | `rag_pdf/evaluator.py` | recall and accuracy scoring |
 | CLI | `rag_pdf/cli.py` | `rag-pdf chat` and `rag-pdf eval` commands |
@@ -87,7 +92,9 @@ Chat with a PDF:
 rag-pdf chat data/tsla-20251231-gen.pdf      # or: python main.py data/tsla-20251231-gen.pdf
 ```
 
-Type a question at the `You:` prompt. Commands: `/reset` clears the conversation memory, `exit` quits. Options: `--final-k 8` (passages sent to the model), `--no-expand` (skip the query rewrite), `--model <groq model>`, `--log-level INFO` (show timings and token usage), `--log-format json`.
+Type a question at the `You:` prompt. Commands: `/reset` clears the conversation memory, `exit` quits. Options: `--final-k 8` (passages sent to the model), `--no-expand` (skip the query rewrite), `--model <groq model>`, `--no-stream` (print each answer when complete), `--no-cache` (rebuild the index), `--log-level INFO` (show timings and token usage), `--log-format json`.
+
+The first run on a PDF builds the index (about two minutes for the 139-page 10-K on a laptop CPU). Later runs load it from `.rag_cache/` in a fraction of a second. A changed PDF or changed chunking settings produce a new cache entry automatically; delete the folder to clear it.
 
 Run the evaluation:
 
@@ -180,14 +187,13 @@ Most of the improvement came from debugging retrieval, not from changing the mod
 - Scanned PDFs are not supported (no OCR).
 - Section splitting targets SEC-style `ITEM n.` headings. On other documents it does nothing, and chunking falls back to size-based splitting.
 - The evaluation set is small (24 answerable questions on one filing), so a single question moves a score by 4 to 10 points.
-- The index is rebuilt each time the program starts.
+- The models still load on every start (about 10 s), even when the index comes from the cache.
+- Cache entries are never deleted automatically; delete `.rag_cache/` to reclaim space.
 - Unit tests cover the pipeline's logic with fake models. Answer quality is measured separately by `rag-pdf eval`, which needs the real models and a Groq key.
 
 ## Roadmap
 
 - Web interface with PDF upload and deployment
-- Save and reload the vector index
-- Retries, timeouts and streaming answers
 - Better retrieval for tables that sit mid-page (the US revenue miss)
 - Generic heading detection for non-SEC documents
 - A larger evaluation set, including follow-up questions

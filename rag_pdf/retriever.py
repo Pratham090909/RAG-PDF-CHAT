@@ -4,6 +4,7 @@ import re
 from collections.abc import Sequence
 from typing import Any, Protocol
 
+import numpy as np
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
@@ -38,17 +39,34 @@ class HybridRetriever:
         self._chunks: list[Document] = []
         self._bm25: BM25Okapi | None = None
         self._vector_db: FAISS | None = None
+        self.vectors: np.ndarray | None = None
 
     @property
     def size(self) -> int:
         return len(self._chunks)
 
-    def build(self, chunks: list[Document]) -> None:
+    @property
+    def chunks(self) -> list[Document]:
+        return list(self._chunks)
+
+    def build(self, chunks: list[Document], vectors: np.ndarray | None = None) -> None:
+        """Index ``chunks``. Pass ``vectors`` (one embedding per chunk, e.g. from the index
+        cache) to skip embedding; otherwise the chunks are embedded here."""
         if not chunks:
             raise EmptyDocumentError("No text chunks to index (is the PDF scanned?).")
+        texts = [c.page_content for c in chunks]
+        if vectors is None:
+            vectors = np.asarray(self._embeddings.embed_documents(texts), dtype=np.float32)
+        if len(vectors) != len(chunks):
+            raise ValueError(f"{len(chunks)} chunks but {len(vectors)} vectors")
         self._chunks = chunks
-        self._vector_db = FAISS.from_documents(chunks, self._embeddings)
-        self._bm25 = BM25Okapi([self._tokenizer(c.page_content) or ["_"] for c in chunks])
+        self.vectors = vectors
+        self._vector_db = FAISS.from_embeddings(
+            list(zip(texts, vectors.tolist(), strict=True)),
+            self._embeddings,
+            metadatas=[c.metadata for c in chunks],
+        )
+        self._bm25 = BM25Okapi([self._tokenizer(t) or ["_"] for t in texts])
 
     def search(self, query: str) -> list[Document]:
         if self._bm25 is None or self._vector_db is None:

@@ -35,6 +35,7 @@ CONFIG_OPTIONS = (
     "table_mode",
     "section_headers",
     "judge_model",
+    "cache_index",
     "log_level",
     "log_format",
 )
@@ -42,6 +43,13 @@ CONFIG_OPTIONS = (
 
 def _common_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("pdf", help="path to the PDF file")
+    parser.add_argument(
+        "--no-cache",
+        dest="cache_index",
+        action="store_false",
+        default=None,
+        help="rebuild the index instead of loading it from .rag_cache/",
+    )
     parser.add_argument("--model", dest="llm_model", help="Groq model name")
     parser.add_argument("--final-k", type=int, help="passages sent to the model")
     parser.add_argument(
@@ -73,6 +81,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     chat = sub.add_parser("chat", help="interactive chat with a PDF")
     _common_options(chat)
+    chat.add_argument(
+        "--no-stream",
+        dest="stream",
+        action="store_false",
+        help="print each answer when it is complete instead of as it is written",
+    )
 
     ev = sub.add_parser("eval", help="measure retrieval and answer quality")
     _common_options(ev)
@@ -119,8 +133,9 @@ def run_chat(args: argparse.Namespace, config: Config) -> None:
     print("Loading models...")
     pipeline = RAGPipeline(config, api_key=api_key)
     print(f"Reading {args.pdf}...")
-    pipeline.index_pdf(args.pdf)
-    print(f"Indexed {pipeline.n_pages} pages into {pipeline.n_chunks} passages.")
+    from_cache = pipeline.index_pdf(args.pdf)
+    source = " (loaded from cache)" if from_cache else ""
+    print(f"Indexed {pipeline.n_pages} pages into {pipeline.n_chunks} passages{source}.")
     print("Ask a question. Commands: /reset (clear memory), exit\n")
 
     session = ChatSession(pipeline)
@@ -139,17 +154,38 @@ def run_chat(args: argparse.Namespace, config: Config) -> None:
             print("Conversation cleared.\n")
             continue
 
-        try:
-            answer = session.ask(question)
-        except Exception as exc:  # e.g. retired model, network or rate-limit errors
-            logger.exception("question failed")
-            print(f"\nRequest failed: {exc}\n")
-            continue
+        ask_and_print(session, question, stream=args.stream)
 
-        print(f"\nAnswer: {answer.text}")
-        if answer.sources:
-            print("Sources: " + ", ".join(_format_source(s) for s in answer.sources))
+
+def ask_and_print(session: ChatSession, question: str, stream: bool = True) -> None:
+    """One chat turn: the answer is printed as it streams in, then its sources."""
+    printed: list[str] = []
+
+    def show(piece: str) -> None:
+        if not printed:
+            print("\nAnswer: ", end="")
+        printed.append(piece)
+        print(piece, end="", flush=True)
+
+    try:
+        answer = session.ask(question, on_token=show if stream else None)
+    except RAGError as exc:  # e.g. rate limit or timeout after all retries
+        print(f"\nRequest failed: {exc}\n")
+        return
+    except Exception as exc:  # unexpected: keep the chat alive, log the traceback
+        logger.exception("question failed")
+        print(f"\nRequest failed: {exc}\n")
+        return
+
+    if printed:
         print()
+        if not answer.found:  # the model wrote text but flagged it as not found
+            print(answer.text)
+    else:
+        print(f"\nAnswer: {answer.text}")
+    if answer.sources:
+        print("Sources: " + ", ".join(_format_source(s) for s in answer.sources))
+    print()
 
 
 def run_eval(args: argparse.Namespace, config: Config) -> None:
@@ -188,7 +224,7 @@ def run_eval(args: argparse.Namespace, config: Config) -> None:
 
 def _run_settings(config: Config, args: argparse.Namespace) -> dict[str, Any]:
     """What produced these numbers, saved next to them. Never includes the API key."""
-    settings = config.model_dump(exclude={"groq_api_key"})
+    settings = config.model_dump(mode="json", exclude={"groq_api_key"})
     settings.update(judge=args.judge, retrieval_only=args.retrieval_only, pdf=args.pdf)
     return settings
 
