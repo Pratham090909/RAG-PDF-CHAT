@@ -6,6 +6,7 @@ read from ``GROQ_API_KEY`` without the prefix. Explicit keyword arguments win ov
 the environment: ``Config(final_k=5)``.
 """
 
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
@@ -30,6 +31,15 @@ class Config(BaseSettings):
     temperature: float = Field(default=0.0, ge=0.0, le=2.0)
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+
+    # LLM reliability: the Groq client retries rate limits and server errors with
+    # exponential backoff, honouring Retry-After
+    llm_timeout: float = Field(default=60.0, gt=0)  # seconds per request
+    llm_max_retries: int = Field(default=3, ge=0)
+
+    # index cache (see index_store.py)
+    cache_index: bool = True
+    cache_dir: Path = Path(".rag_cache")
 
     # parsing and chunking
     # "text": tables only as extracted page text; "both": also append them as markdown

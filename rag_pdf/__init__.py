@@ -4,12 +4,18 @@ import logging
 
 from .chat import ChatSession
 from .config import Config
-from .errors import ConfigurationError, EmptyDocumentError, IndexNotBuiltError, RAGError
+from .errors import (
+    ConfigurationError,
+    EmptyDocumentError,
+    IndexNotBuiltError,
+    LLMError,
+    RAGError,
+)
 from .evaluator import EvalCase, Evaluator
 from .logging_utils import setup_logging
 from .pipeline import Answer, RAGPipeline, Source
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 # A library should not print logs unless the application asks it to (see setup_logging).
 logging.getLogger(__name__).addHandler(logging.NullHandler())
@@ -23,6 +29,7 @@ __all__ = [
     "EvalCase",
     "Evaluator",
     "IndexNotBuiltError",
+    "LLMError",
     "RAGError",
     "RAGPipeline",
     "Source",

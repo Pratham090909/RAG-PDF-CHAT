@@ -15,3 +15,7 @@ class EmptyDocumentError(RAGError, ValueError):
 
 class IndexNotBuiltError(RAGError, RuntimeError):
     """Search was called before a document was indexed."""
+
+
+class LLMError(RAGError, RuntimeError):
+    """The LLM call failed after all retries (rate limit, timeout, network or API error)."""

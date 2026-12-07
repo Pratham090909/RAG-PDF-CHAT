@@ -13,3 +13,6 @@ htmlcov/
 *.egg-info/
 build/
 dist/
+
+# index cache (rag_pdf/index_store.py)
+.rag_cache/

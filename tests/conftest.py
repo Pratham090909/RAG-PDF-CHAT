@@ -79,13 +79,15 @@ PAGES = [
 
 
 @pytest.fixture(autouse=True)
-def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep the developer's shell settings out of the tests."""
+def _clean_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Keep the developer's shell settings out of the tests, and the index cache out
+    of the repository."""
     import os
 
     for name in list(os.environ):
         if name.startswith("RAG_") or name == "GROQ_API_KEY":
             monkeypatch.delenv(name)
+    monkeypatch.setenv("RAG_CACHE_DIR", str(tmp_path / "rag_cache"))
 
 
 @pytest.fixture
