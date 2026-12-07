@@ -108,6 +108,11 @@ class TestGenerate:
         assert result.found is found
         assert result.text == (reply if found else NOT_FOUND)
 
+    def test_odd_spaces_in_numbers_become_normal_spaces(self, make_pipeline):
+        llm = answering({"found": True, "answer": "$94.83\u202fbillion and 1\xa0000 [1]."})
+        result = make_pipeline(llm=llm, expand_queries=False).ask("revenue")
+        assert result.text == "$94.83 billion and 1 000 [1]."
+
     def test_no_passages_means_no_llm_call(self, make_pipeline):
         llm = FakeLLM()
         result = make_pipeline(llm=llm).generate("q", [])

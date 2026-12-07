@@ -8,6 +8,7 @@ Options left out fall back to RAG_* environment variables, then to the defaults 
 """
 
 import argparse
+import io
 import json
 import logging
 import sys
@@ -181,6 +182,7 @@ def run_eval(args: argparse.Namespace, config: Config) -> None:
     if args.output:
         with open(args.output, "w", encoding="utf-8") as f:
             json.dump(output, f, indent=2, ensure_ascii=False)
+            f.write("\n")
         print(f"\nResults written to {args.output}")
 
 
@@ -191,7 +193,19 @@ def _run_settings(config: Config, args: argparse.Namespace) -> dict[str, Any]:
     return settings
 
 
+def safe_console() -> None:
+    """Print characters the console can't encode as "?" instead of crashing.
+
+    Windows consoles often use cp1252, which has no glyph for characters such as the
+    narrow no-break space that models put inside numbers.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="replace")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    safe_console()
     args = build_parser().parse_args(argv)
     try:
         config = config_from_args(args)

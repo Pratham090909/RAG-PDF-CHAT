@@ -180,7 +180,7 @@ class Evaluator:
     @staticmethod
     def _normalize(text: str) -> str:
         # models sometimes emit non-breaking / narrow spaces inside numbers
-        return re.sub(r"[   ]", " ", text).lower()
+        return re.sub(r"[\u00a0\u202f\u2009]", " ", text).lower()
 
     def run(self, cases: list[EvalCase], generate: bool = True) -> EvalReport:
         """``generate=False`` scores retrieval only (no LLM calls when expansion is off)."""
