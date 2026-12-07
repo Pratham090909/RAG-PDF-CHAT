@@ -20,11 +20,14 @@ The second question never names Tesla or revenue. The assistant rewrites follow-
 - **Hybrid retrieval**: BM25 keyword search and FAISS vector search, merged with weighted reciprocal-rank fusion.
 - **Cross-encoder reranking** of the merged candidates before they reach the LLM.
 - **Query rewriting**: the LLM turns a question into document-style keywords ("Where is Tesla headquartered?" becomes "Tesla principal executive offices"), and the rewrite is fused with the original query.
-- **Table-aware PDF parsing**: tables are extracted and kept as markdown, so figures stay next to their row and column labels.
+- **Table-aware PDF parsing**: tables are kept as laid out in the page text, where each figure stays on the line with its row label and below its year headers. Appending pdfplumber's markdown version as well (`--table-mode both`) is optional: it duplicates every table and loses the column headers on this filing.
 - **Section-based chunking**: pages are split at `ITEM n.` headings before size-based chunking, so short sections like "Item 4. Mine Safety Disclosures" get their own chunk.
-- **Page citations** for every answer, and an explicit "not found" response when the document doesn't contain the answer.
-- **Conversation memory** with follow-up question rewriting.
-- **Evaluation harness** that measures retrieval recall and answer accuracy.
+- **Contextual section headers**: every chunk is prefixed with the ITEM or Note heading it falls under (`[Note 16 – Segment Reporting and Information about Geographic Areas]`), carried across page breaks, so a table cut from the middle of a note still says what it is about.
+- **Grounded citations**: passages are numbered, the model cites the ones it used inline (`[2]`), and only those passages' pages are shown as sources.
+- **Structured answers**: the model replies in JSON with an explicit `found` flag, so "not in the document" is detected reliably instead of by matching a sentence.
+- **Prompt-injection hardening**: document text is wrapped in delimiter tags that it cannot close, and the model is told to treat it as data.
+- **Conversation memory** with follow-up rewriting. The standalone question and the keyword query come from one LLM call, so a follow-up costs two calls instead of three.
+- **Evaluation harness**: retrieval recall and MRR, keyword accuracy, an **LLM judge** for correctness and faithfulness, abstention on unanswerable questions, and a retrieval-only mode that needs no API key.
 
 ## How it works
 
@@ -50,10 +53,13 @@ flowchart LR
 | `RAGPipeline` | `rag_pdf/pipeline.py` | index, retrieve, generate |
 | `ChatSession` | `rag_pdf/chat.py` | conversation memory |
 | `Evaluator` | `rag_pdf/evaluator.py` | recall and accuracy scoring |
+| CLI | `rag_pdf/cli.py` | `rag-pdf chat` and `rag-pdf eval` commands |
+| `setup_logging` | `rag_pdf/logging_utils.py` | text or JSON logs with latency and token counts |
+| `RAGError` and subclasses | `rag_pdf/errors.py` | errors callers can catch |
 
 ## Setup
 
-You need Python 3.11 or 3.12 and a free [Groq API key](https://console.groq.com).
+You need Python 3.12 and a free [Groq API key](https://console.groq.com).
 
 ```bash
 git clone https://github.com/Pratham090909/RAG-PDF-CHAT.git
@@ -64,10 +70,12 @@ python -m venv .venv
 # source .venv/bin/activate     # macOS / Linux
 
 pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt
+pip install -r requirements.txt -e . --no-deps
 ```
 
-Create a `.env` file in the project folder (copy `.env.example`):
+`requirements.txt` pins every package to an exact, tested version. `-e . --no-deps` then installs this project itself and adds the `rag-pdf` command.
+
+Copy `.env.example` to `.env` and add your key:
 
 ```
 GROQ_API_KEY=your_key_here
@@ -80,27 +88,69 @@ Put a PDF in the `data/` folder. The evaluation questions are written for Tesla'
 Chat with a PDF:
 
 ```bash
-python main.py data/tsla-20251231-gen.pdf
+rag-pdf chat data/tsla-20251231-gen.pdf      # or: python main.py data/tsla-20251231-gen.pdf
 ```
 
-Type a question at the `You:` prompt. Commands: `/reset` clears the conversation memory, `exit` quits. Options: `--final-k 8` (passages sent to the model), `--no-expand` (skip the query rewrite), `--model <groq model>`.
+Type a question at the `You:` prompt. Commands: `/reset` clears the conversation memory, `exit` quits. Options: `--final-k 8` (passages sent to the model), `--no-expand` (skip the query rewrite), `--model <groq model>`, `--log-level INFO` (show timings and token usage), `--log-format json`.
 
 Run the evaluation:
 
 ```bash
-python evaluate.py data/tsla-20251231-gen.pdf --set both --unanswerable
+# full run: retrieval, keyword checks, LLM judge, unanswerable questions, results saved as JSON
+rag-pdf eval data/tsla-20251231-gen.pdf --set both --unanswerable --judge --output results.json
+
+# retrieval only, no LLM calls and no API key: fast check after changing parsing or chunking
+rag-pdf eval data/tsla-20251231-gen.pdf --set both --retrieval-only --no-expand
 ```
+
+`--judge` asks an LLM to grade each answer for **correctness** (does it convey the expected facts, allowing for different wording and rounding) and **faithfulness** (is every claim supported by the retrieved passages). The judge uses the answering model unless you pass `--judge-model`; a different model avoids a model grading its own work. `--output` saves every answer, judgement and the settings that produced them, so runs can be compared.
+
+Parsing options for experiments: `--table-mode text|both` (tables as page text only, or also as markdown) and `--no-section-headers`.
+
+### Configuration
+
+Every setting in [`rag_pdf/config.py`](rag_pdf/config.py) can be changed without editing code. Precedence: command-line option, then environment variable or `.env` line named `RAG_<SETTING>`, then the default.
+
+```bash
+RAG_FINAL_K=5 RAG_LOG_LEVEL=INFO rag-pdf chat data/report.pdf
+```
+
+Invalid values (for example `chunk_overlap` larger than `chunk_size`) are rejected at startup with a clear message.
+
+### Logging
+
+With `--log-level INFO`, each question logs the retrieval queries, the pages retrieved, and the latency and token counts of every LLM call:
+
+```
+12:00:01 INFO    rag_pdf.llm: llm call model=openai/gpt-oss-120b latency_ms=812.4 input_tokens=3021 output_tokens=58
+12:00:01 INFO    rag_pdf.pipeline: retrieved queries=[...] candidates=41 pages=[53, 96, 54] latency_ms=1404.2
+```
+
+`--log-format json` writes one JSON object per line for log tools.
 
 Use it as a library:
 
 ```python
-from rag_pdf import RAGPipeline
+from rag_pdf import Config, RAGPipeline
 
-pipeline = RAGPipeline()
+pipeline = RAGPipeline(Config(final_k=5))
 pipeline.index_pdf("data/report.pdf")
 answer = pipeline.ask("Where is the company headquartered?")
 print(answer.text, [s.page for s in answer.sources])
 ```
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt
+pre-commit install          # lint and format on every commit
+
+pytest --cov                # unit tests: offline, no API key or model downloads
+ruff check . && ruff format --check .
+mypy
+```
+
+The tests replace the embedding model, cross-encoder and LLM with small fakes (see [`tests/conftest.py`](tests/conftest.py)), so the suite runs in seconds. [GitHub Actions](.github/workflows/ci.yml) runs lint, type checks and tests on Python 3.12 for every push and pull request.
 
 ## Results
 
@@ -122,6 +172,8 @@ Most of the improvement came from debugging retrieval, not from changing the mod
 - **Long mixed pages hide small sections.** Item 2, 3 and 4 of the filing sit on one page with cybersecurity text. Splitting at `ITEM` headings gave each section a clean chunk that the reranker scores well.
 - **A bad query rewrite can hurt.** Taking the maximum reranker score across the original and rewritten query let a poor rewrite push the right page out. Fusing the two rankings fixed that.
 - **Some failures were in the eval, not the retriever.** Models sometimes emit non-breaking spaces inside numbers, which broke keyword matching, and several facts appear legitimately on more than one page.
+- **Keyword grading is not stable across runs.** A rerun marked two correct answers wrong: "$94.83 billion" instead of "94,827", and "has no mine safety disclosures" instead of "not applicable". That is why the eval now has an LLM judge, and why the answer prompt asks for figures exactly as the filing states them.
+- **More table formats did not mean better retrieval.** pdfplumber's markdown tables dropped the year headers on this filing and duplicated every table. Removing them cut the index by 7% without changing retrieval on any of the 24 questions, measured with the key-free `--retrieval-only` mode.
 
 ## Limitations
 
@@ -129,6 +181,7 @@ Most of the improvement came from debugging retrieval, not from changing the mod
 - Section splitting targets SEC-style `ITEM n.` headings. On other documents it does nothing, and chunking falls back to size-based splitting.
 - Evaluation uses keyword matching, which can mark a correct answer wrong when it is worded differently. An LLM judge would be more accurate.
 - The index is rebuilt each time the program starts.
+- Unit tests cover the pipeline's logic with fake models. Answer quality is measured separately by `rag-pdf eval`, which needs the real models and a Groq key.
 
 ## Roadmap
 
@@ -139,4 +192,4 @@ Most of the improvement came from debugging retrieval, not from changing the mod
 
 ## Tech stack
 
-Python, LangChain components, FAISS, rank_bm25, Sentence-Transformers (all-MiniLM-L6-v2 embeddings, ms-marco-MiniLM cross-encoder), pdfplumber, Groq API.
+Python, Pydantic Settings, LangChain components, FAISS, rank_bm25, Sentence-Transformers (all-MiniLM-L6-v2 embeddings, ms-marco-MiniLM cross-encoder), pdfplumber, Groq API.

@@ -1,65 +1,178 @@
-"""Evaluation harness: retrieval hit rate and keyword-based answer accuracy."""
+"""Evaluation harness.
+
+Per question it measures:
+- retrieval: did an expected page appear in the top-k passages (recall), and how high
+  (reciprocal rank);
+- keyword accuracy: does the answer contain an expected string (cheap, but brittle:
+  "$94.83 billion" fails a check for "94,827");
+- with a judge LLM: is the answer correct (meaning, not wording) and faithful (every
+  claim supported by the retrieved passages).
+
+Unanswerable questions are scored by whether the pipeline declined to answer.
+"""
 
 import json
+import logging
 import re
-from dataclasses import dataclass
-from typing import List, Optional
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass, field
+from typing import Any
 
+from . import prompts
+from .llm import CompletionModel, parse_json_object
 from .pipeline import RAGPipeline
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
 class EvalCase:
     question: str
-    expected_answer_contains: List[str]
-    expected_pages: List[int]   # 0-based PDF page indices (matches metadata["page"])
+    expected_answer_contains: list[str]
+    expected_pages: list[int]  # 0-based PDF page indices (matches metadata["page"])
+
+
+@dataclass
+class Judgement:
+    correct: bool
+    faithful: bool
+    reason: str
 
 
 @dataclass
 class CaseResult:
     case: EvalCase
-    retrieved_pages: List[int]
-    retrieval_hit: bool
-    answer: str
-    matched_keywords: List[str]
+    retrieved_pages: list[int]  # in rank order, 0-based
+    answer: str | None = None  # None in retrieval-only runs
+    matched_keywords: list[str] = field(default_factory=list)
+    judgement: Judgement | None = None
+
+    @property
+    def first_hit_rank(self) -> int | None:
+        """1-based rank of the first expected page, None if not retrieved."""
+        return next(
+            (i for i, p in enumerate(self.retrieved_pages, 1) if p in self.case.expected_pages),
+            None,
+        )
+
+    @property
+    def retrieval_hit(self) -> bool:
+        return self.first_hit_rank is not None
 
     @property
     def answer_ok(self) -> bool:
         return bool(self.matched_keywords)
 
 
+def _share(values: Sequence[bool]) -> float | None:
+    return sum(values) / len(values) if values else None
+
+
+def _pct(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.2%}"
+
+
 class EvalReport:
-    def __init__(self, results: List[CaseResult], final_k: int):
+    def __init__(self, results: list[CaseResult], final_k: int):
         self.results, self.final_k = results, final_k
 
     @property
     def recall(self) -> float:
-        return sum(r.retrieval_hit for r in self.results) / len(self.results)
+        return _share([r.retrieval_hit for r in self.results]) or 0.0
 
     @property
-    def accuracy(self) -> float:
-        return sum(r.answer_ok for r in self.results) / len(self.results)
+    def mrr(self) -> float:
+        ranks = [r.first_hit_rank for r in self.results]
+        return sum(1 / r for r in ranks if r) / len(ranks) if ranks else 0.0
+
+    @property
+    def answered(self) -> list[CaseResult]:
+        return [r for r in self.results if r.answer is not None]
+
+    @property
+    def accuracy(self) -> float | None:
+        return _share([r.answer_ok for r in self.answered])
+
+    @property
+    def judged(self) -> list[Judgement]:
+        return [r.judgement for r in self.results if r.judgement]
+
+    @property
+    def judge_accuracy(self) -> float | None:
+        return _share([j.correct for j in self.judged])
+
+    @property
+    def faithfulness(self) -> float | None:
+        return _share([j.faithful for j in self.judged])
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "questions": len(self.results),
+            f"recall@{self.final_k}": self.recall,
+            "mrr": round(self.mrr, 4),
+            "keyword_accuracy": self.accuracy,
+            "judge_accuracy": self.judge_accuracy,
+            "faithfulness": self.faithfulness,
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "summary": self.summary(),
+            "results": [
+                {**asdict(r), "retrieval_hit": r.retrieval_hit, "first_hit_rank": r.first_hit_rank}
+                for r in self.results
+            ],
+        }
 
     def print(self, verbose: bool = False) -> None:
-        print(f"Retrieval Recall@{self.final_k}: {self.recall:.2%}")
-        print(f"Answer keyword accuracy: {self.accuracy:.2%}\n")
+        print(f"Retrieval Recall@{self.final_k}: {self.recall:.2%}   MRR: {self.mrr:.3f}")
+        if self.answered:
+            print(f"Answer keyword accuracy: {_pct(self.accuracy)}")
+        if self.judged:
+            print(
+                f"Judge accuracy: {_pct(self.judge_accuracy)}   "
+                f"Faithfulness: {_pct(self.faithfulness)}"
+            )
+        print()
         for r in self.results:
-            ret = "OK  " if r.retrieval_hit else "MISS"
-            ans = "OK  " if r.answer_ok else "MISS"
-            print(f"retrieval {ret} | answer {ans} | {r.case.question}")
+            line = f"retrieval {'OK  ' if r.retrieval_hit else 'MISS'}"
+            if r.answer is not None:
+                line += f" | keywords {'OK  ' if r.answer_ok else 'MISS'}"
+            if r.judgement:
+                line += f" | judge {'OK  ' if r.judgement.correct else 'MISS'}"
+                line += "" if r.judgement.faithful else " UNFAITHFUL"
+            print(f"{line} | {r.case.question}")
             if not r.retrieval_hit:
-                print(f"    expected pages {r.case.expected_pages}, got {r.retrieved_pages}")
-            if verbose or not r.answer_ok:
+                pages = [p + 1 for p in r.retrieved_pages]
+                expected = [p + 1 for p in r.case.expected_pages]
+                print(f"    expected page {expected}, retrieved {pages}")
+            failed = not r.answer_ok or (r.judgement and not r.judgement.correct)
+            if r.answer is not None and (verbose or failed):
                 print(f"    answer: {r.answer}")
+            if r.judgement and (verbose or failed or not r.judgement.faithful):
+                print(f"    judge: {r.judgement.reason}")
+
+
+@dataclass
+class UnanswerableResult:
+    question: str
+    answer: str
+    declined: bool
 
 
 class Evaluator:
-    def __init__(self, pipeline: RAGPipeline, final_k: Optional[int] = None):
+    def __init__(
+        self,
+        pipeline: RAGPipeline,
+        final_k: int | None = None,
+        judge: CompletionModel | None = None,
+    ):
         self._pipeline = pipeline
         self._final_k = final_k or pipeline.config.final_k
+        self._judge = judge
 
     @staticmethod
-    def load_cases(path: str, set_name: str) -> List[EvalCase]:
+    def load_cases(path: str, set_name: str) -> list[EvalCase]:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
         return [EvalCase(**item) for item in data[set_name]]
@@ -67,28 +180,57 @@ class Evaluator:
     @staticmethod
     def _normalize(text: str) -> str:
         # models sometimes emit non-breaking / narrow spaces inside numbers
-        return re.sub(r"[\u00a0\u202f\u2009]", " ", text).lower()
+        return re.sub(r"[   ]", " ", text).lower()
 
-    def run(self, cases: List[EvalCase]) -> EvalReport:
+    def run(self, cases: list[EvalCase], generate: bool = True) -> EvalReport:
+        """``generate=False`` scores retrieval only (no LLM calls when expansion is off)."""
         results = []
         for case in cases:
             # retrieve once, use the same passages for both retrieval and answer scoring
             docs = self._pipeline.retrieve(case.question, final_k=self._final_k)
-            pages = sorted({d.metadata["page"] for d in docs})
-            answer = self._pipeline.generate(case.question, docs).text
-            normalized = self._normalize(answer)
-            matched = [k for k in case.expected_answer_contains if k.lower() in normalized]
-            results.append(CaseResult(
-                case=case,
-                retrieved_pages=pages,
-                retrieval_hit=bool(set(pages) & set(case.expected_pages)),
-                answer=answer,
-                matched_keywords=matched,
-            ))
+            result = CaseResult(case, retrieved_pages=[d.metadata["page"] for d in docs])
+            if generate:
+                answer = self._pipeline.generate(case.question, docs).text
+                normalized = self._normalize(answer)
+                result.answer = answer
+                result.matched_keywords = [
+                    k for k in case.expected_answer_contains if k.lower() in normalized
+                ]
+                if self._judge is not None:
+                    passages = prompts.format_passages(
+                        [(d.metadata["page"] + 1, d.page_content) for d in docs]
+                    )
+                    result.judgement = self._grade(case, passages, answer)
+            results.append(result)
         return EvalReport(results, self._final_k)
 
-    def check_unanswerable(self, questions: List[str]) -> None:
-        """Questions the document cannot answer: the model should say so, not guess."""
+    def _grade(self, case: EvalCase, passages: str, answer: str) -> Judgement:
+        assert self._judge is not None
+        reference = " / ".join(case.expected_answer_contains)
+        reply = self._judge.complete(prompts.judge(case.question, reference, passages, answer))
+        data = parse_json_object(reply)
+        if data is None or "correct" not in data:
+            logger.warning("judge reply was not valid JSON", extra={"reply": reply[:200]})
+            return Judgement(False, False, f"unparseable judge reply: {reply[:100]}")
+        return Judgement(
+            correct=data.get("correct") is True,
+            faithful=data.get("faithful") is True,
+            reason=str(data.get("reason", "")),
+        )
+
+    def check_unanswerable(self, questions: list[str]) -> list[UnanswerableResult]:
+        """Questions the document cannot answer: the pipeline should decline, not guess."""
+        results = []
         for q in questions:
             answer = self._pipeline.ask(q, final_k=self._final_k)
-            print(f"\nQ: {q}\nA: {answer.text}")
+            results.append(UnanswerableResult(q, answer.text, declined=not answer.found))
+        return results
+
+    @staticmethod
+    def print_unanswerable(results: list[UnanswerableResult]) -> None:
+        declined = sum(r.declined for r in results)
+        print(f"Correctly declined: {declined}/{len(results)}\n")
+        for r in results:
+            print(f"{'OK  ' if r.declined else 'MISS'} | {r.question}")
+            if not r.declined:
+                print(f"    answer: {r.answer}")
