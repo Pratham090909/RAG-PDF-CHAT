@@ -1,0 +1,80 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rag-pdf-chat"
+dynamic = ["version"]
+description = "Question answering over PDFs with hybrid retrieval, reranking and page citations"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = { text = "MIT" }
+# Compatible ranges for installing as a library. requirements.txt pins exact versions
+# for a reproducible application install.
+dependencies = [
+    "torch>=2.5,<2.6",
+    "transformers>=4.46,<4.47",
+    "sentence-transformers>=3.4,<3.5",
+    "huggingface_hub<1.0",
+    "langchain-core>=1.0,<2",
+    "langchain-community>=0.4,<0.5",
+    "langchain-text-splitters>=1.0,<2",
+    "langchain-huggingface>=1.0,<2",
+    "langchain-groq>=1.0,<2",
+    "faiss-cpu>=1.8",
+    "pdfplumber>=0.11",
+    "rank_bm25>=0.2.2",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.17", "mypy>=1.11", "pre-commit>=3.7"]
+
+[project.scripts]
+rag-pdf = "rag_pdf.cli:main"
+
+[tool.setuptools]
+packages = ["rag_pdf"]
+
+[tool.setuptools.dynamic]
+version = { attr = "rag_pdf.__version__" }
+
+# ---------------------------------------------------------------- tools
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.coverage.run]
+source = ["rag_pdf"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # import sorting
+    "B",        # bugbear: likely bugs
+    "UP",       # modern Python syntax
+    "SIM",      # simplifications
+    "RUF",      # ruff-specific
+]
+ignore = ["RUF001", "RUF002", "RUF003"]  # unicode look-alikes are intentional (non-breaking spaces)
+
+[tool.mypy]
+python_version = "3.12"
+packages = ["rag_pdf"]
+warn_unused_ignores = true
+warn_redundant_casts = true
+check_untyped_defs = true
+disallow_untyped_defs = true
+ignore_missing_imports = true
+plugins = ["pydantic.mypy"]

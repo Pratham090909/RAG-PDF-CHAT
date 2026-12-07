@@ -3,3 +3,13 @@
 __pycache__/
 *.pyc
 data/*.pdf
+
+# tooling
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
