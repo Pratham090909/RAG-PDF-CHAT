@@ -1,9 +1,12 @@
+import io
 import json
 import logging
 from pathlib import Path
 
+import pytest
+
 from rag_pdf import ConfigurationError, EvalCase, Evaluator
-from rag_pdf.cli import build_parser, config_from_args, main
+from rag_pdf.cli import build_parser, config_from_args, main, safe_console
 from rag_pdf.logging_utils import JsonFormatter, TextFormatter
 
 from .conftest import FakeLLM
@@ -13,7 +16,7 @@ EVAL_DATA = Path(__file__).parent.parent / "eval_data.json"
 
 class TestEvaluator:
     def test_scores_retrieval_and_keywords(self, make_pipeline):
-        llm = FakeLLM(lambda p: "Revenue was 94 827 million.")  # narrow no-break space
+        llm = FakeLLM(lambda p: "Revenue was 94\u202f827 million.")  # narrow no-break space
         evaluator = Evaluator(make_pipeline(llm=llm, expand_queries=False))
         report = evaluator.run(
             [
@@ -75,6 +78,21 @@ class TestCli:
         monkeypatch.setattr("rag_pdf.cli.RAGPipeline", no_key)
         assert main(["eval", "doc.pdf"]) == 1
         assert "No Groq API key" in capsys.readouterr().err
+
+
+class TestSafeConsole:
+    def test_unencodable_characters_do_not_crash_a_cp1252_console(self, monkeypatch):
+        raw = io.BytesIO()
+        console = io.TextIOWrapper(raw, encoding="cp1252")
+        monkeypatch.setattr("sys.stdout", console)
+        with pytest.raises(UnicodeEncodeError):  # the bug: what Windows users hit
+            print("94.83\u202fbillion", flush=True)
+
+        safe_console()
+        print("94.83\u202fbillion", flush=True)
+        assert raw.getvalue().endswith(b"94.83?billion\r\n") or raw.getvalue().endswith(
+            b"94.83?billion\n"
+        )
 
 
 class TestLogging:

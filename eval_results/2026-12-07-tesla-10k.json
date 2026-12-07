@@ -1,0 +1,856 @@
+{
+  "config": {
+    "llm_model": "openai/gpt-oss-120b",
+    "temperature": 0.0,
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "reranker_model": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+    "table_mode": "text",
+    "section_headers": true,
+    "chunk_size": 1000,
+    "chunk_overlap": 200,
+    "search_k": 20,
+    "candidate_k": 30,
+    "final_k": 8,
+    "bm25_weight": 0.5,
+    "vector_weight": 0.5,
+    "rrf_c": 60,
+    "rerank_fusion_c": 10,
+    "expand_queries": true,
+    "judge_model": null,
+    "max_history_turns": 3,
+    "log_level": "WARNING",
+    "log_format": "text",
+    "judge": true,
+    "retrieval_only": false,
+    "pdf": "data/tsla-20251231-gen.pdf"
+  },
+  "eval_set": {
+    "summary": {
+      "questions": 10,
+      "recall@8": 1.0,
+      "mrr": 0.8583,
+      "keyword_accuracy": 1.0,
+      "judge_accuracy": 1.0,
+      "faithfulness": 1.0
+    },
+    "results": [
+      {
+        "case": {
+          "question": "What was Tesla's total revenue for fiscal year 2025?",
+          "expected_answer_contains": [
+            "94,827"
+          ],
+          "expected_pages": [
+            52
+          ]
+        },
+        "retrieved_pages": [
+          52,
+          95,
+          53,
+          51,
+          55,
+          95,
+          33,
+          59
+        ],
+        "answer": "Tesla's total revenue for fiscal year 2025 was $94,827 million (approximately $94.83 billion) [1] [7].",
+        "matched_keywords": [
+          "94,827"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states Tesla's FY2025 total revenue as $94,827 million (≈$94.83 billion), matching the reference fact and supported by passages 1 and 7."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What was Tesla's net income for 2025?",
+          "expected_answer_contains": [
+            "3,855"
+          ],
+          "expected_pages": [
+            52,
+            53,
+            55
+          ]
+        },
+        "retrieved_pages": [
+          53,
+          55,
+          51,
+          52,
+          54,
+          95,
+          92,
+          91
+        ],
+        "answer": "Tesla's net income for 2025 was $3,855 million [1]",
+        "matched_keywords": [
+          "3,855"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states Tesla's 2025 net income as $3,855 million, which matches the reference fact and is directly supported by the passages."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What was Tesla's gross profit for 2025?",
+          "expected_answer_contains": [
+            "17,094"
+          ],
+          "expected_pages": [
+            52
+          ]
+        },
+        "retrieved_pages": [
+          52,
+          53,
+          55,
+          95,
+          51,
+          96,
+          92,
+          95
+        ],
+        "answer": "$17,094 million [1]",
+        "matched_keywords": [
+          "17,094"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states Tesla's 2025 gross profit as $17,094 million, matching the figure in passage 1."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What were Tesla's total operating expenses in 2025?",
+          "expected_answer_contains": [
+            "12,739"
+          ],
+          "expected_pages": [
+            52
+          ]
+        },
+        "retrieved_pages": [
+          52,
+          51,
+          55,
+          95,
+          85,
+          79,
+          49,
+          33
+        ],
+        "answer": "Tesla's total operating expenses in 2025 were $12,739 million [1].",
+        "matched_keywords": [
+          "12,739"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the 2025 total operating expenses as $12,739 million, which is directly supported by passage 1."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "How much cash and cash equivalents did Tesla have as of December 31, 2025?",
+          "expected_answer_contains": [
+            "16,513"
+          ],
+          "expected_pages": [
+            51
+          ]
+        },
+        "retrieved_pages": [
+          51,
+          95,
+          65,
+          44,
+          73,
+          55,
+          52,
+          44
+        ],
+        "answer": "Tesla had cash and cash equivalents of $16,513 million as of December 31, 2025 [1][3]",
+        "matched_keywords": [
+          "16,513"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the cash and cash equivalents amount of $16,513 million for December 31, 2025, which is directly supported by passages 1 and 3."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "Who is Tesla's Chief Executive Officer?",
+          "expected_answer_contains": [
+            "Elon Musk"
+          ],
+          "expected_pages": [
+            21,
+            105,
+            138
+          ]
+        },
+        "retrieved_pages": [
+          138,
+          21,
+          105,
+          137,
+          20,
+          138,
+          28,
+          103
+        ],
+        "answer": "Elon Musk is Tesla's Chief Executive Officer [1][3][6]",
+        "matched_keywords": [
+          "Elon Musk"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states Elon Musk is Tesla's Chief Executive Officer, which is directly supported by passages 1, 3, and 6."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "Where is Tesla headquartered?",
+          "expected_answer_contains": [
+            "Austin"
+          ],
+          "expected_pages": [
+            0,
+            30
+          ]
+        },
+        "retrieved_pages": [
+          56,
+          134,
+          135,
+          0,
+          135,
+          133,
+          118,
+          134
+        ],
+        "answer": "Tesla's headquarters are at 1 Tesla Road, Austin, Texas 78725 [4]",
+        "matched_keywords": [
+          "Austin"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states Tesla is headquartered in Austin, matching the reference, and the address is directly supported by passage 4."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 4
+      },
+      {
+        "case": {
+          "question": "Where can investors find details about Tesla's material pending legal proceedings?",
+          "expected_answer_contains": [
+            "Note 13"
+          ],
+          "expected_pages": [
+            30,
+            92,
+            93
+          ]
+        },
+        "retrieved_pages": [
+          93,
+          30,
+          93,
+          138,
+          93,
+          91,
+          98,
+          14
+        ],
+        "answer": "Investors can find a description of Tesla's material pending legal proceedings in Note 13, \"Commitments and Contingencies,\" which is part of the consolidated financial statements included elsewhere in the Annual Report on Form 10‑K. [2]",
+        "matched_keywords": [
+          "Note 13"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states that investors can find the description in Note 13, Commitments and Contingencies, of the Form 10‑K, as supported by passage 2."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "By how much did energy generation and storage revenue increase in 2025 compared to 2024?",
+          "expected_answer_contains": [
+            "2.69 billion"
+          ],
+          "expected_pages": [
+            40
+          ]
+        },
+        "retrieved_pages": [
+          40,
+          41,
+          41,
+          41,
+          61,
+          96,
+          67,
+          57
+        ],
+        "answer": "Energy generation and storage revenue increased by $2.69 billion in 2025 compared to 2024 [1].",
+        "matched_keywords": [
+          "2.69 billion"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the $2.69 billion increase and is directly supported by passage 1."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "Does Tesla have any mine safety disclosures to report?",
+          "expected_answer_contains": [
+            "not applicable"
+          ],
+          "expected_pages": [
+            30
+          ]
+        },
+        "retrieved_pages": [
+          2,
+          94,
+          30,
+          31,
+          26,
+          22,
+          137,
+          2
+        ],
+        "answer": "Tesla reports that it has no mine safety disclosures; the Item 4 section is marked as \"Not applicable.\" [3]",
+        "matched_keywords": [
+          "not applicable"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states Tesla has no mine safety disclosures, matching the 'Not applicable' statement in passage 3."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 3
+      }
+    ]
+  },
+  "test_set": {
+    "summary": {
+      "questions": 14,
+      "recall@8": 0.9285714285714286,
+      "mrr": 0.6786,
+      "keyword_accuracy": 0.9285714285714286,
+      "judge_accuracy": 0.9285714285714286,
+      "faithfulness": 1.0
+    },
+    "results": [
+      {
+        "case": {
+          "question": "What was energy generation and storage segment revenue in 2025?",
+          "expected_answer_contains": [
+            "12,771",
+            "12.77"
+          ],
+          "expected_pages": [
+            96
+          ]
+        },
+        "retrieved_pages": [
+          40,
+          41,
+          96,
+          96,
+          41,
+          57,
+          97,
+          59
+        ],
+        "answer": "$12,771 million [3]",
+        "matched_keywords": [
+          "12,771"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the 2025 energy generation and storage segment revenue as $12,771 million, which is directly supported by passage 3."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 3
+      },
+      {
+        "case": {
+          "question": "How much revenue did Tesla earn from the United States in 2025?",
+          "expected_answer_contains": [
+            "47,627",
+            "47.6"
+          ],
+          "expected_pages": [
+            96
+          ]
+        },
+        "retrieved_pages": [
+          52,
+          95,
+          59,
+          95,
+          33,
+          92,
+          93,
+          91
+        ],
+        "answer": "I couldn't find that information in the document.",
+        "matched_keywords": [],
+        "judgement": {
+          "correct": false,
+          "faithful": true,
+          "reason": "The answer fails to provide the required US revenue figure (47,627/47.6) despite the reference, though its claim that the information is not in the passages is accurate."
+        },
+        "retrieval_hit": false,
+        "first_hit_rank": null
+      },
+      {
+        "case": {
+          "question": "What was gross profit for the energy generation and storage segment in 2025?",
+          "expected_answer_contains": [
+            "3,802",
+            "3.80"
+          ],
+          "expected_pages": [
+            96
+          ]
+        },
+        "retrieved_pages": [
+          96,
+          96,
+          41,
+          40,
+          97,
+          67,
+          40,
+          41
+        ],
+        "answer": "$3,802 million [1]",
+        "matched_keywords": [
+          "3,802"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly reports the 2025 gross profit for the energy generation and storage segment as $3,802 million, which is directly supported by the passages."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What was selling, general and administrative expense in 2025?",
+          "expected_answer_contains": [
+            "5,834",
+            "5.83"
+          ],
+          "expected_pages": [
+            42
+          ]
+        },
+        "retrieved_pages": [
+          85,
+          42,
+          42,
+          83,
+          86,
+          85,
+          52,
+          44
+        ],
+        "answer": "$5,834 million [2][7]",
+        "matched_keywords": [
+          "5,834"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the 2025 selling, general and administrative expense as $5,834 million, which is supported by passages 2 and 7."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 2
+      },
+      {
+        "case": {
+          "question": "How many GWh of energy storage products did Tesla deploy in 2025?",
+          "expected_answer_contains": [
+            "46.7"
+          ],
+          "expected_pages": [
+            33
+          ]
+        },
+        "retrieved_pages": [
+          33,
+          35,
+          52,
+          7,
+          40,
+          35,
+          6,
+          41
+        ],
+        "answer": "Tesla deployed 46.7 GWh of energy storage products in 2025 [1].",
+        "matched_keywords": [
+          "46.7"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the 46.7 GWh deployment in 2025 and cites passage 1 which directly provides that figure."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "How much cash, cash equivalents and investments did Tesla end 2025 with?",
+          "expected_answer_contains": [
+            "44.06",
+            "44,06"
+          ],
+          "expected_pages": [
+            33,
+            44
+          ]
+        },
+        "retrieved_pages": [
+          51,
+          55,
+          95,
+          73,
+          65,
+          33,
+          53,
+          44
+        ],
+        "answer": "Tesla ended 2025 with $44.06 billion in cash, cash equivalents and investments [6][8]",
+        "matched_keywords": [
+          "44.06"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states $44.06 billion, matching the reference fact and is directly supported by passages 6 and 8."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 6
+      },
+      {
+        "case": {
+          "question": "By how much did total revenues decrease in 2025 compared to 2024?",
+          "expected_answer_contains": [
+            "2.86"
+          ],
+          "expected_pages": [
+            33
+          ]
+        },
+        "retrieved_pages": [
+          33,
+          41,
+          40,
+          41,
+          39,
+          33,
+          41,
+          39
+        ],
+        "answer": "Total revenues decreased by $2.86 billion in 2025 compared to 2024 [1].",
+        "matched_keywords": [
+          "2.86"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly reports the $2.86 billion decrease in total revenues for 2025 versus 2024, which is directly supported by passage 1."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "By what percentage did R&D expense increase in 2025?",
+          "expected_answer_contains": [
+            "41%",
+            "41 %",
+            "1.87"
+          ],
+          "expected_pages": [
+            42
+          ]
+        },
+        "retrieved_pages": [
+          42,
+          41,
+          42,
+          41,
+          42,
+          33,
+          41,
+          42
+        ],
+        "answer": "R&D expense increased by 41% in 2025 [1]",
+        "matched_keywords": [
+          "41%"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states a 41% increase, matching the reference and directly supported by passage 1."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What did total automotive gross margin decrease to in 2025?",
+          "expected_answer_contains": [
+            "17.8"
+          ],
+          "expected_pages": [
+            41
+          ]
+        },
+        "retrieved_pages": [
+          41,
+          41,
+          40,
+          39,
+          39,
+          40,
+          41,
+          58
+        ],
+        "answer": "Total automotive gross margin decreased to 17.8% in 2025 [3][2]",
+        "matched_keywords": [
+          "17.8"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states the total automotive gross margin fell to 17.8% in 2025, matching the reference fact and supported by passages 2 and 3."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "How much did manufacturing credits reduce cost of energy generation and storage revenue in 2025?",
+          "expected_answer_contains": [
+            "1.12"
+          ],
+          "expected_pages": [
+            61
+          ]
+        },
+        "retrieved_pages": [
+          41,
+          61,
+          41,
+          97,
+          41,
+          40,
+          57,
+          96
+        ],
+        "answer": "$1.12 billion manufacturing credits reduced cost of energy generation and storage revenue in 2025 [2]",
+        "matched_keywords": [
+          "1.12"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the $1.12 billion manufacturing credits for 2025 and is directly supported by passage 2."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 2
+      },
+      {
+        "case": {
+          "question": "What is the estimated useful life range for energy generation and storage systems?",
+          "expected_answer_contains": [
+            "15 to 35",
+            "15-35",
+            "35 years"
+          ],
+          "expected_pages": [
+            67
+          ]
+        },
+        "retrieved_pages": [
+          67,
+          37,
+          67,
+          61,
+          5,
+          6,
+          41,
+          61
+        ],
+        "answer": "The estimated useful lives of energy generation and storage systems are 15 to 35 years [1].",
+        "matched_keywords": [
+          "15 to 35",
+          "35 years"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the 15‑to‑35‑year useful life range and is directly supported by passage 1."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "When did Tesla convert to a Texas corporation?",
+          "expected_answer_contains": [
+            "June 13, 2024"
+          ],
+          "expected_pages": [
+            56
+          ]
+        },
+        "retrieved_pages": [
+          92,
+          56,
+          93,
+          0,
+          118,
+          93,
+          93,
+          119
+        ],
+        "answer": "Tesla converted to a Texas corporation on June 13, 2024 [2][1]",
+        "matched_keywords": [
+          "June 13, 2024"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states the conversion date as June 13, 2024, which matches the reference fact and is directly supported by passages 1 and 2."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 2
+      },
+      {
+        "case": {
+          "question": "Who signed the certification as Chief Financial Officer?",
+          "expected_answer_contains": [
+            "Vaibhav Taneja",
+            "Taneja"
+          ],
+          "expected_pages": [
+            138
+          ]
+        },
+        "retrieved_pages": [
+          105,
+          138,
+          137,
+          97,
+          97,
+          97,
+          97,
+          98
+        ],
+        "answer": "Vaibhav Taneja signed the certification as Chief Financial Officer [2][3]",
+        "matched_keywords": [
+          "Vaibhav Taneja",
+          "Taneja"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly identifies Vaibhav Taneja as the Chief Financial Officer who signed the certification, and this is supported by the cited passages."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 2
+      },
+      {
+        "case": {
+          "question": "Which of Tesla's primary manufacturing facilities are in Germany and Nevada?",
+          "expected_answer_contains": [
+            "Berlin",
+            "Sparks"
+          ],
+          "expected_pages": [
+            30
+          ]
+        },
+        "retrieved_pages": [
+          30,
+          9,
+          134,
+          135,
+          134,
+          103,
+          133,
+          134
+        ],
+        "answer": "Gigafactory Berlin-Brandenburg in Grunheide, Germany, and Gigafactory Nevada in Sparks, Nevada [1]",
+        "matched_keywords": [
+          "Berlin",
+          "Sparks"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly identifies the German (Gigafactory Berlin-Brandenburg in Grunheide) and Nevada (Gigafactory Nevada in Sparks) primary manufacturing facilities, and both claims are directly supported by passage 1."
+        },
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      }
+    ]
+  },
+  "unanswerable": [
+    {
+      "question": "What was Tesla's revenue in 2015?",
+      "answer": "I couldn't find that information in the document.",
+      "declined": true
+    },
+    {
+      "question": "How many Cybertrucks were sold in Germany in 2025?",
+      "answer": "I couldn't find that information in the document.",
+      "declined": true
+    },
+    {
+      "question": "What is Apple's total revenue for 2025?",
+      "answer": "I couldn't find that information in the document.",
+      "declined": true
+    }
+  ]
+}

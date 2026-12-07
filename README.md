@@ -4,16 +4,12 @@ A retrieval-augmented generation (RAG) assistant that answers questions about a 
 
 ```
 You: What was Tesla's total revenue for fiscal year 2025?
-Answer: Tesla's total revenue for fiscal year 2025 was $94.827 billion.
-Sources: page 53, page 96, page 54
-
-You: How does that compare to the previous year?
-Answer: Revenue fell in 2025 versus the prior year: $94.827 billion vs $97.690 billion
-in 2024, a decrease of roughly $2.86 billion (about 3%).
-Sources: page 53, page 34, page 54
+Answer: Tesla's total revenue for fiscal year 2025 was $94,827 million (approximately
+$94.83 billion) [1] [7].
+Sources: [1] page 53, [7] page 34
 ```
 
-The second question never names Tesla or revenue. The assistant rewrites follow-ups into standalone questions using conversation memory.
+Each `[n]` points at the passage the fact came from, and the sources list only the passages the answer actually cites. Follow-up questions such as "How does that compare to the previous year?" work too: the assistant rewrites them into standalone questions using conversation memory.
 
 ## Features
 
@@ -154,15 +150,19 @@ The tests replace the embedding model, cross-encoder and LLM with small fakes (s
 
 ## Results
 
-Evaluated with keyword matching on the answers and page matching on retrieval (`eval_data.json`).
+Questions and expected answers are in [`eval_data.json`](eval_data.json). Latest run (default settings, 8 passages, `openai/gpt-oss-120b`), with full answers and judge reasoning in [`eval_results/2026-12-07-tesla-10k.json`](eval_results/2026-12-07-tesla-10k.json):
 
-| Test set | Retrieval recall | Answer accuracy |
-|---|---|---|
-| 10-question dev set (used while tuning) | 70% before fixes, **100%** after | **100%** after fixes |
-| 14 held-out questions (not used for tuning) | 86% | 93% |
-| 3 unanswerable questions | n/a | 3/3 correctly answered "not found" |
+| Test set | Recall@8 | MRR | Keyword accuracy | Judge: correct | Judge: faithful |
+|---|---|---|---|---|---|
+| 10-question dev set (used while tuning) | 100% | 0.858 | 100% | 100% | 100% |
+| 14 held-out questions (not used for tuning) | 92.9% | 0.679 | 92.9% | 92.9% | 100% |
+| 3 unanswerable questions | n/a | n/a | n/a | 3/3 declined | n/a |
 
-Held-out numbers were measured at 5 retrieved passages. The default is now 8. The 10-question set was used to debug the pipeline, so the held-out score is the fairer measure.
+- **No hallucinations in 27 questions.** Every claim was supported by the retrieved passages, and all three questions the filing cannot answer (other years, other companies, data it doesn't report) were declined.
+- **The one miss is retrieval.** "How much revenue did Tesla earn from the United States?" needs the geographic revenue table on page 97, which did not make the top 8. It is borderline: without the query rewrite it ranks 7th. The model correctly said it couldn't find the figure instead of guessing.
+- **Before the citation and structured-answer changes**, the same dev set scored 80% on keywords. Both misses were correct answers in a different form ("$94.83 billion", "no disclosures to report"). The answer prompt now asks for figures exactly as the filing states them, and the LLM judge allows for differences in wording.
+
+Read these numbers with care: 27 questions is a small sample, the dev set was used while tuning, and the judge is the same model that answers (`--judge-model` lets you pick a different one). The held-out set is the fairer measure.
 
 ## What I learned
 
@@ -179,7 +179,7 @@ Most of the improvement came from debugging retrieval, not from changing the mod
 
 - Scanned PDFs are not supported (no OCR).
 - Section splitting targets SEC-style `ITEM n.` headings. On other documents it does nothing, and chunking falls back to size-based splitting.
-- Evaluation uses keyword matching, which can mark a correct answer wrong when it is worded differently. An LLM judge would be more accurate.
+- The evaluation set is small (24 answerable questions on one filing), so a single question moves a score by 4 to 10 points.
 - The index is rebuilt each time the program starts.
 - Unit tests cover the pipeline's logic with fake models. Answer quality is measured separately by `rag-pdf eval`, which needs the real models and a Groq key.
 
@@ -187,8 +187,10 @@ Most of the improvement came from debugging retrieval, not from changing the mod
 
 - Web interface with PDF upload and deployment
 - Save and reload the vector index
-- LLM-based answer grading
+- Retries, timeouts and streaming answers
+- Better retrieval for tables that sit mid-page (the US revenue miss)
 - Generic heading detection for non-SEC documents
+- A larger evaluation set, including follow-up questions
 
 ## Tech stack
 

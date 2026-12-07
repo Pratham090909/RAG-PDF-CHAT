@@ -19,6 +19,13 @@ logger = logging.getLogger(__name__)
 
 
 _CITATION_RE = re.compile(r"\[(\d+(?:\s*[,;]\s*\d+)*)\]")
+_ODD_SPACES = re.compile(r"[\u00a0\u2007\u2009\u202f]")
+
+
+def _clean_spaces(text: str) -> str:
+    """Models put no-break and narrow spaces inside numbers (e.g. between "94.83" and
+    "billion"). They look like spaces but break text search and some Windows consoles."""
+    return _ODD_SPACES.sub(" ", text).strip()
 
 
 @dataclass
@@ -208,14 +215,14 @@ class RAGPipeline:
     def _parse_answer(reply: str) -> tuple[bool, str]:
         data = parse_json_object(reply)
         if data is not None and "found" in data:
-            text = str(data.get("answer") or "").strip()
+            text = _clean_spaces(str(data.get("answer") or ""))
             found = data["found"] is True or str(data["found"]).lower() == "true"
             if found and text:
                 return True, text
             return False, prompts.NOT_FOUND
         # Not the JSON we asked for: fall back to the raw text.
         logger.warning("answer was not valid JSON; using the raw reply")
-        text = reply.strip()
+        text = _clean_spaces(reply)
         found = bool(text) and prompts.NOT_FOUND.lower() not in text.lower()
         return found, text if found else prompts.NOT_FOUND
 
