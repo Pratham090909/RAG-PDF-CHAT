@@ -30,13 +30,21 @@ from typing import Any
 import numpy as np
 from langchain_core.documents import Document
 
+from .chunker import CHUNKER_VERSION
 from .config import Config
 
 logger = logging.getLogger(__name__)
 
 FORMAT_VERSION = 1
 # Settings that change what gets indexed. Retrieval-time settings (final_k etc.) do not.
-INDEX_SETTINGS = ("table_mode", "section_headers", "chunk_size", "chunk_overlap", "embedding_model")
+INDEX_SETTINGS = (
+    "table_mode",
+    "section_headers",
+    "table_captions",
+    "chunk_size",
+    "chunk_overlap",
+    "embedding_model",
+)
 
 
 @dataclass
@@ -57,7 +65,12 @@ def file_sha256(path: str | Path) -> str:
 def cache_key(pdf_path: str | Path, config: Config) -> str:
     settings = {name: getattr(config, name) for name in INDEX_SETTINGS}
     payload = json.dumps(
-        {"pdf": file_sha256(pdf_path), "settings": settings, "format": FORMAT_VERSION},
+        {
+            "pdf": file_sha256(pdf_path),
+            "settings": settings,
+            "format": FORMAT_VERSION,
+            "chunker": CHUNKER_VERSION,
+        },
         sort_keys=True,
     )
     return hashlib.sha256(payload.encode()).hexdigest()[:32]

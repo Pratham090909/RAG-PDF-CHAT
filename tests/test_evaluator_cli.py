@@ -49,9 +49,16 @@ class TestEvaluator:
         assert Evaluator.load_cases(str(path), "dev") == [EvalCase("q", ["a"], [1])]
 
     def test_repo_eval_data_is_well_formed(self):
-        for name in ("eval_set", "test_set"):
+        questions = set()
+        for name in ("eval_set", "test_set", "followups"):
             cases = Evaluator.load_cases(str(EVAL_DATA), name)
             assert cases and all(c.expected_answer_contains and c.expected_pages for c in cases)
+            assert all(bool(c.history) == (name == "followups") for c in cases)
+            if name != "followups":  # follow-ups like "What was it in 2024?" may repeat
+                assert not questions & {c.question for c in cases}
+                questions |= {c.question for c in cases}
+        unanswerable = json.loads(EVAL_DATA.read_text(encoding="utf-8"))["unanswerable"]
+        assert unanswerable and not questions & set(unanswerable)
 
 
 class TestCli:

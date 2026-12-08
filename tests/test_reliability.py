@@ -132,6 +132,14 @@ class TestCacheKey:
         assert key != cache_key(a, Config(_env_file=None, chunk_size=500))
         assert key != cache_key(a, Config(_env_file=None, embedding_model="other"))
         assert key == cache_key(a, Config(_env_file=None, final_k=3, llm_model="x"))
+        assert key != cache_key(a, Config(_env_file=None, table_captions=False))
+
+    def test_changes_when_the_chunking_code_changes(self, tmp_path, monkeypatch):
+        pdf = build_pdf(tmp_path / "a.pdf", ["first"])
+        cfg = Config(_env_file=None)
+        before = cache_key(pdf, cfg)
+        monkeypatch.setattr("rag_pdf.index_store.CHUNKER_VERSION", 999)
+        assert cache_key(pdf, cfg) != before
 
 
 class TestPipelineCache:

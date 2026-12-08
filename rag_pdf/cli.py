@@ -1,7 +1,7 @@
 """Command-line interface.
 
     rag-pdf chat data/report.pdf
-    rag-pdf eval data/report.pdf --set both --unanswerable --judge
+    rag-pdf eval data/report.pdf --set all --unanswerable --judge
     rag-pdf eval data/report.pdf --set both --retrieval-only --no-expand   # no API key needed
     rag-pdf serve                         # web UI on http://127.0.0.1:5000
 
@@ -28,6 +28,9 @@ from .pipeline import RAGPipeline, Source
 
 logger = logging.getLogger(__name__)
 
+# Question sets in the evaluation file; "followups" are multi-turn conversations.
+EVAL_SETS = ("eval_set", "test_set", "followups")
+
 # Command-line options that map one-to-one onto Config fields.
 CONFIG_OPTIONS = (
     "llm_model",
@@ -35,6 +38,7 @@ CONFIG_OPTIONS = (
     "expand_queries",
     "table_mode",
     "section_headers",
+    "table_captions",
     "judge_model",
     "cache_index",
     "log_level",
@@ -72,6 +76,13 @@ def _common_options(parser: argparse.ArgumentParser) -> None:
         default=None,
         help="don't prefix chunks with their ITEM / Note heading",
     )
+    parser.add_argument(
+        "--no-table-captions",
+        dest="table_captions",
+        action="store_false",
+        default=None,
+        help="don't prefix chunks that start inside a table with the table's caption",
+    )
     parser.add_argument("--log-level", choices=["DEBUG", "INFO", "WARNING", "ERROR"])
     parser.add_argument("--log-format", choices=["text", "json"])
 
@@ -93,7 +104,11 @@ def build_parser() -> argparse.ArgumentParser:
     _common_options(ev)
     ev.add_argument("--data", default="eval_data.json", help="evaluation questions (JSON)")
     ev.add_argument(
-        "--set", dest="eval_set", default="eval_set", choices=["eval_set", "test_set", "both"]
+        "--set",
+        dest="eval_set",
+        default="eval_set",
+        choices=[*EVAL_SETS, "both", "all"],
+        help="both: eval_set and test_set; all: also the follow-up questions",
     )
     ev.add_argument(
         "--unanswerable",
@@ -211,12 +226,16 @@ def run_eval(args: argparse.Namespace, config: Config) -> None:
         data = json.load(f)
     output: dict[str, Any] = {"config": _run_settings(config, args)}
 
-    names = ["eval_set", "test_set"] if args.eval_set == "both" else [args.eval_set]
+    names = {"both": ["eval_set", "test_set"], "all": list(EVAL_SETS)}.get(
+        args.eval_set, [args.eval_set]
+    )
     for name in names:
         print(f"\n===== {name} =====")
-        report = evaluator.run(
-            Evaluator.load_cases(args.data, name), generate=not args.retrieval_only
-        )
+        cases = Evaluator.load_cases(args.data, name)
+        if args.retrieval_only and any(c.history for c in cases):
+            print("skipped: follow-up questions are rewritten by the LLM, so they need it")
+            continue
+        report = evaluator.run(cases, generate=not args.retrieval_only)
         report.print(verbose=args.verbose)
         output[name] = report.to_dict()
 

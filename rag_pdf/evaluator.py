@@ -19,6 +19,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from . import prompts
+from .chat import ChatSession
 from .errors import RAGError
 from .llm import CompletionModel, parse_json_object
 from .pipeline import RAGPipeline
@@ -31,6 +32,9 @@ class EvalCase:
     question: str
     expected_answer_contains: list[str]
     expected_pages: list[int]  # 0-based PDF page indices (matches metadata["page"])
+    # Earlier questions in the same conversation. They are asked first (answers are
+    # generated but not scored), then ``question`` is scored as a follow-up.
+    history: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -48,6 +52,7 @@ class CaseResult:
     matched_keywords: list[str] = field(default_factory=list)
     judgement: Judgement | None = None
     error: str | None = None  # set when an LLM call failed for this question
+    standalone: str | None = None  # follow-ups: the question as rewritten for retrieval
 
     @property
     def first_hit_rank(self) -> int | None:
@@ -145,6 +150,9 @@ class EvalReport:
                 line += f" | judge {'OK  ' if r.judgement.correct else 'MISS'}"
                 line += "" if r.judgement.faithful else " UNFAITHFUL"
             print(f"{line} | {r.case.question}")
+            if r.case.history:
+                print(f"    after: {' / '.join(r.case.history)}")
+                print(f"    rewritten as: {r.standalone}")
             if r.error:
                 print(f"    ERROR: {r.error}")
                 continue
@@ -195,17 +203,28 @@ class Evaluator:
         A question whose LLM call fails (after the client's retries) is recorded with
         its error and scored as wrong; the run carries on with the next question.
         """
+        if not generate and any(c.history for c in cases):
+            raise ValueError("follow-up cases need the LLM: they cannot run retrieval-only")
         return EvalReport([self._run_case(c, generate) for c in cases], self._final_k)
 
     def _run_case(self, case: EvalCase, generate: bool) -> CaseResult:
         result = CaseResult(case, retrieved_pages=[])
         try:
             # retrieve once, use the same passages for both retrieval and answer scoring
-            docs = self._pipeline.retrieve(case.question, final_k=self._final_k)
+            history = ""
+            if case.history:
+                session = ChatSession(self._pipeline)
+                for earlier in case.history:
+                    session.ask(earlier)
+                retrieved = session.retrieve(case.question, final_k=self._final_k)
+                history, docs = retrieved.history, retrieved.documents
+                result.standalone = retrieved.standalone
+            else:
+                docs = self._pipeline.retrieve(case.question, final_k=self._final_k)
             result.retrieved_pages = [d.metadata["page"] for d in docs]
             if not generate:
                 return result
-            answer = self._pipeline.generate(case.question, docs).text
+            answer = self._pipeline.generate(case.question, docs, history).text
         except RAGError as exc:
             logger.error("eval question failed", extra={"question": case.question})
             result.error = str(exc)
@@ -224,14 +243,16 @@ class Evaluator:
             passages = prompts.format_passages(
                 [(d.metadata["page"] + 1, d.page_content) for d in docs]
             )
-            result.judgement = self._grade(case, passages, answer)
+            # a follow-up ("what was it in 2024?") only makes sense with its rewrite
+            question = result.standalone or case.question
+            result.judgement = self._grade(question, case, passages, answer)
         return result
 
-    def _grade(self, case: EvalCase, passages: str, answer: str) -> Judgement:
+    def _grade(self, question: str, case: EvalCase, passages: str, answer: str) -> Judgement:
         assert self._judge is not None
         reference = " / ".join(case.expected_answer_contains)
         try:
-            reply = self._judge.complete(prompts.judge(case.question, reference, passages, answer))
+            reply = self._judge.complete(prompts.judge(question, reference, passages, answer))
         except RAGError as exc:
             return Judgement(False, False, f"judge call failed: {exc}")
         data = parse_json_object(reply)

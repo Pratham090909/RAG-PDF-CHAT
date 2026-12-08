@@ -2,7 +2,7 @@ import pytest
 from langchain_core.documents import Document
 
 from rag_pdf import Config
-from rag_pdf.chunker import SectionChunker, strip_header
+from rag_pdf.chunker import SectionChunker, find_captions, strip_header
 from rag_pdf.loader import PDFLoader
 
 from .conftest import build_pdf
@@ -124,3 +124,77 @@ class TestSectionHeaders:
         page = Document(page_content="Note 3 - " + "x" * 200 + "\nbody", metadata={"page": 0})
         cfg = Config(_env_file=None, chunk_size=100, chunk_overlap=0)
         assert all("section" not in c.metadata for c in SectionChunker(cfg).chunk([page]))
+
+
+class TestFindCaptions:
+    def test_single_line_caption(self):
+        text = "Intro.\nThe following table presents revenues by area (in millions):\nUS $ 1"
+        [(start, caption)] = find_captions(text)
+        assert caption == "The following table presents revenues by area (in millions):"
+        assert text[start:].startswith("The following")
+
+    def test_wrapped_caption_is_joined(self):
+        text = (
+            "Our income before taxes for the years ended December 31, 2025, 2024 and\n"
+            "2023 consisted of the following (in millions):\nDomestic $ 1"
+        )
+        assert find_captions(text)[0][1] == (
+            "Our income before taxes for the years ended December 31, 2025, 2024 and "
+            "2023 consisted of the following (in millions):"
+        )
+
+    def test_wrapped_caption_starts_after_the_previous_sentence(self):
+        text = "Prices fell. Our inventory\nconsisted of the following (in millions):\nRaw $ 1"
+        assert find_captions(text)[0][1] == (
+            "Our inventory consisted of the following (in millions):"
+        )
+
+    def test_rows_of_the_previous_table_are_not_included(self):
+        text = "Total $ 94,827\nThe following table presents long-lived assets (in millions):"
+        assert find_captions(text)[0][1].startswith("The following table")
+
+    def test_lines_without_a_colon_are_not_captions(self):
+        assert find_captions("Revenue grew as follows in most regions.\nUS $ 1") == []
+
+
+class TestTableCaptions:
+    CAPTION = "The following table presents revenues by geographic area (in millions):"
+    PAGE = (
+        "Note 16 - Segments\n" + CAPTION + "\n"
+        "United States $ 47,627\nChina 20,962\nOther international 26,238\nTotal $ 94,827\n"
+        "Note 17 - Subsequent Events\nNothing to report after the end of the year."
+    )
+
+    def _chunks(self, **overrides) -> list[Document]:
+        cfg = Config(_env_file=None, chunk_size=80, chunk_overlap=0, **overrides)
+        return SectionChunker(cfg).chunk([Document(page_content=self.PAGE, metadata={"page": 0})])
+
+    def _containing(self, chunks: list[Document], text: str) -> Document:
+        return next(c for c in chunks if text in strip_header(c))
+
+    def test_chunk_starting_inside_a_table_gets_its_caption(self):
+        rows = self._containing(self._chunks(), "United States")
+        assert rows.page_content.startswith(f"[Note 16 - Segments | {self.CAPTION}]\nUnited States")
+        assert rows.metadata["caption"] == self.CAPTION
+        assert strip_header(rows).startswith("United States")
+
+    def test_chunk_that_contains_the_caption_is_not_prefixed_with_it(self):
+        own = self._containing(self._chunks(), "The following table")
+        assert "caption" not in own.metadata
+
+    def test_caption_stops_at_the_next_heading(self):
+        after = self._containing(self._chunks(), "Nothing to report")
+        assert "caption" not in after.metadata
+
+    def test_caption_is_not_carried_too_far(self, monkeypatch):
+        monkeypatch.setattr("rag_pdf.chunker.CAPTION_REACH", 10)
+        rows = self._containing(self._chunks(), "United States")
+        assert "caption" not in rows.metadata
+
+    def test_caption_without_section_header(self):
+        rows = self._containing(self._chunks(section_headers=False), "United States")
+        assert rows.page_content.startswith(f"[{self.CAPTION}]\nUnited States")
+        assert "section" not in rows.metadata
+
+    def test_can_be_disabled(self):
+        assert all("caption" not in c.metadata for c in self._chunks(table_captions=False))

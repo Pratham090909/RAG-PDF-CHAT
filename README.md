@@ -19,11 +19,12 @@ Each `[n]` points at the passage the fact came from, and the sources list only t
 - **Table-aware PDF parsing**: tables are kept as laid out in the page text, where each figure stays on the line with its row label and below its year headers. Appending pdfplumber's markdown version as well (`--table-mode both`) is optional: it duplicates every table and loses the column headers on this filing.
 - **Section-based chunking**: pages are split at `ITEM n.` headings before size-based chunking, so short sections like "Item 4. Mine Safety Disclosures" get their own chunk.
 - **Contextual section headers**: every chunk is prefixed with the ITEM or Note heading it falls under (`[Note 16 – Segment Reporting and Information about Geographic Areas]`), carried across page breaks, so a table cut from the middle of a note still says what it is about.
+- **Table captions carried into chunks**: a chunk that starts partway through a table also gets the sentence that introduced it ("The following table presents revenues by geographic area ... (in millions):"), so rows like "United States $ 47,627" are never separated from what they measure.
 - **Grounded citations**: passages are numbered, the model cites the ones it used inline (`[2]`), and only those passages' pages are shown as sources.
 - **Structured answers**: the model replies in JSON with an explicit `found` flag, so "not in the document" is detected reliably instead of by matching a sentence.
 - **Prompt-injection hardening**: document text is wrapped in delimiter tags that it cannot close, and the model is told to treat it as data.
 - **Conversation memory** with follow-up rewriting. The standalone question and the keyword query come from one LLM call, so a follow-up costs two calls instead of three.
-- **Evaluation harness**: retrieval recall and MRR, keyword accuracy, an **LLM judge** for correctness and faithfulness, abstention on unanswerable questions, and a retrieval-only mode that needs no API key.
+- **Evaluation harness**: 45 questions plus 6 multi-turn follow-up conversations and 7 unanswerable questions. It measures retrieval recall and MRR, keyword accuracy, an **LLM judge** for correctness and faithfulness, and abstention, and has a retrieval-only mode that needs no API key.
 - **Index cache**: the parsed, chunked and embedded document is saved to `.rag_cache/`, keyed by a hash of the PDF and of the indexing settings. Indexing the 10-K drops from 114 s to 0.2 s on later runs. The cache is plain JSON and NumPy files, never pickle, so a tampered cache file cannot run code.
 - **Streaming answers**: the answer is printed as the model writes it. An incremental parser pulls the answer text out of the model's JSON reply, including escapes split across chunks.
 - **Local web app**: `rag-pdf serve` opens a browser chat with PDF upload, streamed answers, clickable citations that show the cited passage, and per-tab conversation memory. It runs only on your machine.
@@ -117,16 +118,20 @@ The app is meant for your own machine:
 Run the evaluation:
 
 ```bash
-# full run: retrieval, keyword checks, LLM judge, unanswerable questions, results saved as JSON
-rag-pdf eval data/tsla-20251231-gen.pdf --set both --unanswerable --judge --output results.json
+# full run: every question set, LLM judge, unanswerable questions, results saved as JSON
+rag-pdf eval data/tsla-20251231-gen.pdf --set all --unanswerable --judge --output results.json
 
 # retrieval only, no LLM calls and no API key: fast check after changing parsing or chunking
 rag-pdf eval data/tsla-20251231-gen.pdf --set both --retrieval-only --no-expand
 ```
 
+The question sets in [`eval_data.json`](eval_data.json): `eval_set` (10 questions used while tuning), `test_set` (35 held-out questions) and `followups` (6 conversations: earlier questions are asked first, then a follow-up such as "What was it in 2024?" is scored). `--set both` runs the first two, `--set all` all three. Follow-ups need the LLM to rewrite them, so retrieval-only runs skip them.
+
 `--judge` asks an LLM to grade each answer for **correctness** (does it convey the expected facts, allowing for different wording and rounding) and **faithfulness** (is every claim supported by the retrieved passages). The judge uses the answering model unless you pass `--judge-model`; a different model avoids a model grading its own work. `--output` saves every answer, judgement and the settings that produced them, so runs can be compared.
 
-Parsing options for experiments: `--table-mode text|both` (tables as page text only, or also as markdown) and `--no-section-headers`.
+Parsing options for experiments: `--table-mode text|both` (tables as page text only, or also as markdown), `--no-section-headers` and `--no-table-captions`.
+
+A larger reranker can be swapped in with `RAG_RERANKER_MODEL=cross-encoder/ms-marco-MiniLM-L-12-v2`. On the 24 original questions (retrieval only, no query rewrite) it raised held-out MRR from 0.73 to 0.79 without changing recall, but reranking took about three times as long on a laptop CPU, so the default stays with the 6-layer model.
 
 ### Configuration
 
@@ -198,13 +203,14 @@ Most of the improvement came from debugging retrieval, not from changing the mod
 - **A bad query rewrite can hurt.** Taking the maximum reranker score across the original and rewritten query let a poor rewrite push the right page out. Fusing the two rankings fixed that.
 - **Some failures were in the eval, not the retriever.** Models sometimes emit non-breaking spaces inside numbers, which broke keyword matching, and several facts appear legitimately on more than one page.
 - **Keyword grading is not stable across runs.** A rerun marked two correct answers wrong: "$94.83 billion" instead of "94,827", and "has no mine safety disclosures" instead of "not applicable". That is why the eval now has an LLM judge, and why the answer prompt asks for figures exactly as the filing states them.
+- **A missed table was a chunking problem, not a retrieval one.** The US revenue question failed because the chunk holding the geographic revenue rows had lost the sentence that introduced the table, so nothing in it said "revenue". Hybrid search still ranked it 4th, but the reranker pushed it to 7th and the query rewrite then pushed it out of the top 8. Carrying table captions into chunks raised its reranker score from -0.45 to 2.74.
 - **More table formats did not mean better retrieval.** pdfplumber's markdown tables dropped the year headers on this filing and duplicated every table. Removing them cut the index by 7% without changing retrieval on any of the 24 questions, measured with the key-free `--retrieval-only` mode.
 
 ## Limitations
 
 - Scanned PDFs are not supported (no OCR).
 - Section splitting targets SEC-style `ITEM n.` headings. On other documents it does nothing, and chunking falls back to size-based splitting.
-- The evaluation set is small (24 answerable questions on one filing), so a single question moves a score by 4 to 10 points.
+- The evaluation covers one filing. With 35 held-out questions, one question moves the score by about 3 points.
 - The models still load on every start (about 10 s), even when the index comes from the cache.
 - Cache entries are never deleted automatically; delete `.rag_cache/` to reclaim space.
 - Unit tests cover the pipeline's logic with fake models. Answer quality is measured separately by `rag-pdf eval`, which needs the real models and a Groq key.
@@ -212,9 +218,8 @@ Most of the improvement came from debugging retrieval, not from changing the mod
 ## Roadmap
 
 - Deployment: authentication and a container image for the web app
-- Better retrieval for tables that sit mid-page (the US revenue miss)
 - Generic heading detection for non-SEC documents
-- A larger evaluation set, including follow-up questions
+- Evaluation on other filings and non-SEC documents
 
 ## Tech stack
 

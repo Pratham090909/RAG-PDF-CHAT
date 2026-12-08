@@ -45,6 +45,7 @@ class Config(BaseSettings):
     # "text": tables only as extracted page text; "both": also append them as markdown
     table_mode: Literal["text", "both"] = "text"
     section_headers: bool = True  # prefix each chunk with its ITEM / Note heading
+    table_captions: bool = True  # and with the caption of the table it starts inside
     chunk_size: int = Field(default=1000, gt=0)
     chunk_overlap: int = Field(default=200, ge=0)
 
