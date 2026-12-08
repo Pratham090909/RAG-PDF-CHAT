@@ -34,6 +34,7 @@ class Source:
     page: int  # 1-based, like a PDF viewer
     snippet: str
     ref: int = 0  # the [n] the answer uses for this passage; 0 when the model cited nothing
+    text: str = ""  # the full passage, without its section header line
 
 
 @dataclass
@@ -280,8 +281,9 @@ class RAGPipeline:
     @staticmethod
     def _sources(documents: list[Document], citations: list[int]) -> list[Source]:
         def source(ref: int, doc: Document) -> Source:
-            snippet = strip_header(doc)[:200].replace("\n", " ")
-            return Source(page=doc.metadata["page"] + 1, snippet=snippet, ref=ref)
+            text = strip_header(doc)
+            snippet = text[:200].replace("\n", " ")
+            return Source(page=doc.metadata["page"] + 1, snippet=snippet, ref=ref, text=text)
 
         if citations:
             return [source(ref, documents[ref - 1]) for ref in citations]

@@ -26,6 +26,7 @@ dependencies = [
     "rank_bm25>=0.2.2",
     "pydantic>=2.7",
     "pydantic-settings>=2.3",
+    "flask>=3.1,<4",
 ]
 
 [project.optional-dependencies]
@@ -35,7 +36,10 @@ dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.17", "mypy>=1.11", "pre-commit>=3.
 rag-pdf = "rag_pdf.cli:main"
 
 [tool.setuptools]
-packages = ["rag_pdf"]
+packages = ["rag_pdf", "rag_pdf.web"]
+
+[tool.setuptools.package-data]
+"rag_pdf.web" = ["templates/*.html", "static/*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "rag_pdf.__version__" }

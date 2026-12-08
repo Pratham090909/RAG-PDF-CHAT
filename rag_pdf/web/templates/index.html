@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RAG PDF Chat</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" aria-label="Documents">
+      <header class="brand">
+        <h1>RAG PDF Chat</h1>
+        <p class="muted">Answers with page citations</p>
+      </header>
+
+      <section class="panel">
+        <h2>Documents</h2>
+        <ul id="documents" class="doc-list" aria-live="polite"></ul>
+        <p id="no-documents" class="muted" hidden>No PDFs yet. Upload one, or put PDFs in the data folder.</p>
+        <label class="upload button secondary">
+          <input id="upload" type="file" accept="application/pdf,.pdf">
+          Upload PDF
+        </label>
+        <p id="upload-status" class="muted small" role="status"></p>
+      </section>
+
+      <footer class="muted small">v{{ version }} · runs locally</footer>
+    </aside>
+
+    <main class="chat" aria-label="Conversation">
+      <header class="chat-header">
+        <div>
+          <h2 id="doc-title">Choose a document</h2>
+          <p id="doc-status" class="muted small" role="status">Pick a PDF on the left to start.</p>
+        </div>
+        <button id="new-chat" class="button secondary" type="button" disabled>New chat</button>
+      </header>
+
+      <div id="messages" class="messages" aria-live="polite">
+        <div class="empty-state" id="empty-state">
+          <p>Ask about figures, sections or facts in the document.</p>
+          <p class="muted small">Each fact is cited, e.g. <span class="cite-example">[1]</span>. Click a citation to see the passage it came from.</p>
+        </div>
+      </div>
+
+      <form id="ask-form" class="composer">
+        <textarea id="question" rows="1" maxlength="2000" placeholder="Ask a question about the document…" aria-label="Question" disabled></textarea>
+        <button id="send" class="button" type="submit" disabled>Ask</button>
+      </form>
+    </main>
+
+    <aside id="source-panel" class="source-panel" aria-label="Source passage" hidden>
+      <header class="source-header">
+        <h2 id="source-title">Source</h2>
+        <button id="close-source" class="icon-button" type="button" aria-label="Close source">×</button>
+      </header>
+      <p id="source-page" class="muted small"></p>
+      <blockquote id="source-text" class="source-text"></blockquote>
+    </aside>
+  </div>
+
+  <template id="message-template">
+    <article class="message">
+      <div class="role"></div>
+      <div class="body"></div>
+      <div class="sources"></div>
+    </article>
+  </template>
+
+  <script src="{{ url_for('static', filename='app.js') }}?v={{ version }}"></script>
+</body>
+</html>
