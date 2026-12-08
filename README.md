@@ -26,6 +26,7 @@ Each `[n]` points at the passage the fact came from, and the sources list only t
 - **Evaluation harness**: retrieval recall and MRR, keyword accuracy, an **LLM judge** for correctness and faithfulness, abstention on unanswerable questions, and a retrieval-only mode that needs no API key.
 - **Index cache**: the parsed, chunked and embedded document is saved to `.rag_cache/`, keyed by a hash of the PDF and of the indexing settings. Indexing the 10-K drops from 114 s to 0.2 s on later runs. The cache is plain JSON and NumPy files, never pickle, so a tampered cache file cannot run code.
 - **Streaming answers**: the answer is printed as the model writes it. An incremental parser pulls the answer text out of the model's JSON reply, including escapes split across chunks.
+- **Local web app**: `rag-pdf serve` opens a browser chat with PDF upload, streamed answers, clickable citations that show the cited passage, and per-tab conversation memory. It runs only on your machine.
 - **Timeouts and retries**: each LLM request has a timeout (the client's default is none), and rate limits and server errors are retried with exponential backoff. A question that still fails is reported without ending the chat, and an evaluation run records the error and continues.
 
 ## How it works
@@ -54,7 +55,9 @@ flowchart LR
 | `AnswerFieldStream` | `rag_pdf/streaming.py` | live answer text from a streaming JSON reply |
 | `ChatSession` | `rag_pdf/chat.py` | conversation memory |
 | `Evaluator` | `rag_pdf/evaluator.py` | recall and accuracy scoring |
-| CLI | `rag_pdf/cli.py` | `rag-pdf chat` and `rag-pdf eval` commands |
+| CLI | `rag_pdf/cli.py` | `rag-pdf chat`, `eval` and `serve` commands |
+| `create_app` | `rag_pdf/web/app.py` | Flask app: JSON API and streamed answers |
+| `DocumentRegistry` | `rag_pdf/web/documents.py` | uploads, validation and background indexing |
 | `setup_logging` | `rag_pdf/logging_utils.py` | text or JSON logs with latency and token counts |
 | `RAGError` and subclasses | `rag_pdf/errors.py` | errors callers can catch |
 
@@ -95,6 +98,21 @@ rag-pdf chat data/tsla-20251231-gen.pdf      # or: python main.py data/tsla-2025
 Type a question at the `You:` prompt. Commands: `/reset` clears the conversation memory, `exit` quits. Options: `--final-k 8` (passages sent to the model), `--no-expand` (skip the query rewrite), `--model <groq model>`, `--no-stream` (print each answer when complete), `--no-cache` (rebuild the index), `--log-level INFO` (show timings and token usage), `--log-format json`.
 
 The first run on a PDF builds the index (about two minutes for the 139-page 10-K on a laptop CPU). Later runs load it from `.rag_cache/` in a fraction of a second. A changed PDF or changed chunking settings produce a new cache entry automatically; delete the folder to clear it.
+
+### Web app
+
+```bash
+rag-pdf serve                    # then open http://127.0.0.1:5000
+```
+
+Pick a PDF from `data/` or upload one, wait for the **Ready** badge, and ask questions. Answers stream in as the model writes them. Click a citation such as `[2]` or a page chip to read the passage it came from. **New chat** clears the conversation memory. Options: `--data-dir data`, `--port 5000`, `--max-upload-mb 50`, `--model`, `--final-k`, `--log-level INFO`.
+
+The app is meant for your own machine:
+
+- It listens on `127.0.0.1` only, so other computers cannot reach it, and it prints a warning if you change `--host`. There is no login, so don't expose it to a network.
+- Uploads must start with the PDF signature, are capped in size, are saved under a sanitized name, and are identified by a hash of their content (uploading the same file twice reuses it).
+- Every state-changing request needs a custom header that another website cannot send, and pages are served with a strict Content-Security-Policy. The page builds its content without `innerHTML`, so text from a PDF or the model is never run as HTML.
+- The Groq key stays in `.env` on the server and is never sent to the browser.
 
 Run the evaluation:
 
@@ -193,11 +211,11 @@ Most of the improvement came from debugging retrieval, not from changing the mod
 
 ## Roadmap
 
-- Web interface with PDF upload and deployment
+- Deployment: authentication and a container image for the web app
 - Better retrieval for tables that sit mid-page (the US revenue miss)
 - Generic heading detection for non-SEC documents
 - A larger evaluation set, including follow-up questions
 
 ## Tech stack
 
-Python, Pydantic Settings, LangChain components, FAISS, rank_bm25, Sentence-Transformers (all-MiniLM-L6-v2 embeddings, ms-marco-MiniLM cross-encoder), pdfplumber, Groq API.
+Python, Pydantic Settings, LangChain components, FAISS, rank_bm25, Sentence-Transformers (all-MiniLM-L6-v2 embeddings, ms-marco-MiniLM cross-encoder), pdfplumber, Groq API, Flask.

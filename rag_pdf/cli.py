@@ -3,6 +3,7 @@
     rag-pdf chat data/report.pdf
     rag-pdf eval data/report.pdf --set both --unanswerable --judge
     rag-pdf eval data/report.pdf --set both --retrieval-only --no-expand   # no API key needed
+    rag-pdf serve                         # web UI on http://127.0.0.1:5000
 
 Options left out fall back to RAG_* environment variables, then to the defaults in Config.
 """
@@ -112,6 +113,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ev.add_argument("--output", help="also write the full results to this JSON file")
     ev.add_argument("--verbose", action="store_true", help="print every answer")
+
+    srv = sub.add_parser("serve", help="local web UI for chatting with PDFs")
+    srv.add_argument("--data-dir", default="data", help="folder with PDFs; uploads go here")
+    srv.add_argument("--host", default="127.0.0.1", help="address to listen on")
+    srv.add_argument("--port", type=int, default=5000)
+    srv.add_argument("--max-upload-mb", type=int, default=50)
+    srv.add_argument("--model", dest="llm_model", help="Groq model name")
+    srv.add_argument("--final-k", type=int, help="passages sent to the model")
+    srv.add_argument("--log-level", choices=["DEBUG", "INFO", "WARNING", "ERROR"])
+    srv.add_argument("--log-format", choices=["text", "json"])
     return parser
 
 
@@ -222,6 +233,21 @@ def run_eval(args: argparse.Namespace, config: Config) -> None:
         print(f"\nResults written to {args.output}")
 
 
+def run_serve(args: argparse.Namespace, config: Config) -> None:
+    from .web import create_app  # Flask is only needed for this command
+
+    if args.host not in {"127.0.0.1", "localhost", "::1"}:
+        print(
+            f"Warning: listening on {args.host} makes the app reachable from other "
+            "machines. It has no login; use it only on a network you trust.",
+            file=sys.stderr,
+        )
+    app = create_app(config, data_dir=args.data_dir, max_upload_mb=args.max_upload_mb)
+    print(f"RAG PDF Chat on http://{args.host}:{args.port}  (Ctrl+C to stop)")
+    # debug stays off: the Werkzeug debugger would let any visitor run code
+    app.run(host=args.host, port=args.port, debug=False, threaded=True)
+
+
 def _run_settings(config: Config, args: argparse.Namespace) -> dict[str, Any]:
     """What produced these numbers, saved next to them. Never includes the API key."""
     settings = config.model_dump(mode="json", exclude={"groq_api_key"})
@@ -248,6 +274,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         setup_logging(config.log_level, config.log_format)
         if args.command == "chat":
             run_chat(args, config)
+        elif args.command == "serve":
+            run_serve(args, config)
         else:
             run_eval(args, config)
     except (RAGError, FileNotFoundError) as exc:
