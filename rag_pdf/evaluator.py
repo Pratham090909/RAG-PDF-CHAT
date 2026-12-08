@@ -119,13 +119,14 @@ class EvalReport:
         return [r for r in self.results if r.error is not None]
 
     @property
-    def recall(self) -> float:
-        return _share([r.retrieval_hit for r in self.scored]) or 0.0
+    def recall(self) -> float | None:
+        """None when no question was scored: there is nothing to measure."""
+        return _share([r.retrieval_hit for r in self.scored])
 
     @property
-    def mrr(self) -> float:
+    def mrr(self) -> float | None:
         ranks = [r.first_hit_rank for r in self.scored]
-        return sum(1 / r for r in ranks if r) / len(ranks) if ranks else 0.0
+        return sum(1 / r for r in ranks if r) / len(ranks) if ranks else None
 
     @property
     def answered(self) -> list[CaseResult]:
@@ -154,7 +155,7 @@ class EvalReport:
             "errors": len(self.errors),
             "not_run": self.total - len(self.results),
             f"recall@{self.final_k}": self.recall,
-            "mrr": round(self.mrr, 4),
+            "mrr": None if self.mrr is None else round(self.mrr, 4),
             "keyword_accuracy": self.accuracy,
             "judge_accuracy": self.judge_accuracy,
             "faithfulness": self.faithfulness,
@@ -170,7 +171,10 @@ class EvalReport:
         }
 
     def print(self, verbose: bool = False) -> None:
-        print(f"Retrieval Recall@{self.final_k}: {self.recall:.2%}   MRR: {self.mrr:.3f}")
+        if self.mrr is None:
+            print("No questions scored.")
+        else:
+            print(f"Retrieval Recall@{self.final_k}: {_pct(self.recall)}   MRR: {self.mrr:.3f}")
         if self.answered:
             print(f"Answer keyword accuracy: {_pct(self.accuracy)}")
         if self.judged:

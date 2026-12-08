@@ -56,6 +56,16 @@ class TestQuotaStopsTheRun:
         assert evaluator.check_unanswerable(["q1", "q2"]) == []
         assert len(llm.prompts) == calls  # nothing more was sent
 
+    def test_a_set_with_nothing_scored_has_no_scores(self, make_pipeline, capsys):
+        evaluator = Evaluator(make_pipeline(llm=QuotaAfter(0), expand_queries=False))
+        report = evaluator.run(CASES)
+        assert report.recall is None and report.mrr is None
+        summary = report.summary()
+        assert summary["recall@2"] is None and summary["mrr"] is None
+        report.print()
+        out = capsys.readouterr().out
+        assert "No questions scored." in out and "0.00%" not in out
+
     def test_unanswerable_checks_stop_on_quota(self, make_pipeline):
         evaluator = Evaluator(make_pipeline(llm=QuotaAfter(1), expand_queries=False))
         results = evaluator.check_unanswerable(["q1", "q2", "q3"])
