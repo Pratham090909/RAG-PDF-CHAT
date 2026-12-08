@@ -153,6 +153,24 @@ class TestFindCaptions:
         text = "Total $ 94,827\nThe following table presents long-lived assets (in millions):"
         assert find_captions(text)[0][1].startswith("The following table")
 
+    def test_statement_title_above_units_line(self):
+        text = (
+            "Tesla, Inc.\nConsolidated Balance Sheets\n(in millions, except per share data)\nCash 1"
+        )
+        [(start, caption)] = find_captions(text)
+        assert caption == "Consolidated Balance Sheets (in millions, except per share data)"
+        assert text[start:].startswith("Consolidated")
+
+    def test_captions_are_in_order_of_position(self):
+        text = (
+            "Statements of Cash Flows\n(in millions)\nNet income 1\n"
+            "Cash consisted of the following (in millions):\nBank 1"
+        )
+        assert [c for _, c in find_captions(text)] == [
+            "Statements of Cash Flows (in millions)",
+            "Cash consisted of the following (in millions):",
+        ]
+
     def test_lines_without_a_colon_are_not_captions(self):
         assert find_captions("Revenue grew as follows in most regions.\nUS $ 1") == []
 

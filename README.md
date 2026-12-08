@@ -14,17 +14,17 @@ Each `[n]` points at the passage the fact came from, and the sources list only t
 ## Features
 
 - **Hybrid retrieval**: BM25 keyword search and FAISS vector search, merged with weighted reciprocal-rank fusion.
-- **Cross-encoder reranking** of the merged candidates before they reach the LLM.
+- **Cross-encoder reranking** of the merged candidates before they reach the LLM, fused with the search ranking (`search_rank_weight`, default 0.5) so a table the small cross-encoder scores poorly can't sink from the top of the search results out of the top 8.
 - **Query rewriting**: the LLM turns a question into document-style keywords ("Where is Tesla headquartered?" becomes "Tesla principal executive offices"), and the rewrite is fused with the original query.
 - **Table-aware PDF parsing**: tables are kept as laid out in the page text, where each figure stays on the line with its row label and below its year headers. Appending pdfplumber's markdown version as well (`--table-mode both`) is optional: it duplicates every table and loses the column headers on this filing.
 - **Section-based chunking**: pages are split at `ITEM n.` headings before size-based chunking, so short sections like "Item 4. Mine Safety Disclosures" get their own chunk.
 - **Contextual section headers**: every chunk is prefixed with the ITEM or Note heading it falls under (`[Note 16 – Segment Reporting and Information about Geographic Areas]`), carried across page breaks, so a table cut from the middle of a note still says what it is about.
-- **Table captions carried into chunks**: a chunk that starts partway through a table also gets the sentence that introduced it ("The following table presents revenues by geographic area ... (in millions):"), so rows like "United States $ 47,627" are never separated from what they measure.
+- **Table captions carried into chunks**: a chunk that starts partway through a table also gets the sentence that introduced it ("The following table presents revenues by geographic area ... (in millions):"), so rows like "United States $ 47,627" are never separated from what they measure. Financial statement titles ("Consolidated Balance Sheets (in millions)") are carried the same way.
 - **Grounded citations**: passages are numbered, the model cites the ones it used inline (`[2]`), and only those passages' pages are shown as sources.
 - **Structured answers**: the model replies in JSON with an explicit `found` flag, so "not in the document" is detected reliably instead of by matching a sentence.
 - **Prompt-injection hardening**: document text is wrapped in delimiter tags that it cannot close, and the model is told to treat it as data.
 - **Conversation memory** with follow-up rewriting. The standalone question and the keyword query come from one LLM call, so a follow-up costs two calls instead of three.
-- **Evaluation harness**: 45 questions plus 6 multi-turn follow-up conversations and 7 unanswerable questions. It measures retrieval recall and MRR, keyword accuracy, an **LLM judge** for correctness and faithfulness, and abstention, and has a retrieval-only mode that needs no API key.
+- **Evaluation harness**: 45 questions plus 6 multi-turn follow-up conversations and 7 unanswerable questions. It measures retrieval recall and MRR, keyword accuracy, an **LLM judge** for correctness and faithfulness, and abstention, and has a retrieval-only mode that needs no API key. A question whose LLM call fails is reported as an error rather than scored as a wrong answer, a used-up daily quota stops the run cleanly, and `--resume` finishes it later.
 - **Index cache**: the parsed, chunked and embedded document is saved to `.rag_cache/`, keyed by a hash of the PDF and of the indexing settings. Indexing the 10-K drops from 114 s to 0.2 s on later runs. The cache is plain JSON and NumPy files, never pickle, so a tampered cache file cannot run code.
 - **Streaming answers**: the answer is printed as the model writes it. An incremental parser pulls the answer text out of the model's JSON reply, including escapes split across chunks.
 - **Local web app**: `rag-pdf serve` opens a browser chat with PDF upload, streamed answers, clickable citations that show the cited passage, and per-tab conversation memory. It runs only on your machine.
@@ -128,6 +128,15 @@ rag-pdf eval data/tsla-20251231-gen.pdf --set both --retrieval-only --no-expand
 The question sets in [`eval_data.json`](eval_data.json): `eval_set` (10 questions used while tuning), `test_set` (35 held-out questions) and `followups` (6 conversations: earlier questions are asked first, then a follow-up such as "What was it in 2024?" is scored). `--set both` runs the first two, `--set all` all three. Follow-ups need the LLM to rewrite them, so retrieval-only runs skip them.
 
 `--judge` asks an LLM to grade each answer for **correctness** (does it convey the expected facts, allowing for different wording and rounding) and **faithfulness** (is every claim supported by the retrieved passages). The judge uses the answering model unless you pass `--judge-model`; a different model avoids a model grading its own work. `--output` saves every answer, judgement and the settings that produced them, so runs can be compared.
+
+Free API tiers have daily token limits (Groq's free tier allows 200,000 tokens a day per model), and a full judged run of every set uses more than that. When the limit runs out, the run stops, saves what it has, and tells you how to continue:
+
+```bash
+# next day: questions already scored are reused, the rest are run
+rag-pdf eval data/tsla-20251231-gen.pdf --set all --unanswerable --judge --resume results.json
+```
+
+`--resume` refuses a results file produced with different settings, so numbers from different configurations are never mixed. Limits are per model, so judging with another model (`--judge-model`) also spreads the usage.
 
 Parsing options for experiments: `--table-mode text|both` (tables as page text only, or also as markdown), `--no-section-headers` and `--no-table-captions`.
 

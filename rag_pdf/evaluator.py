@@ -20,7 +20,7 @@ from typing import Any
 
 from . import prompts
 from .chat import ChatSession
-from .errors import RAGError
+from .errors import LLMError, QuotaExceededError, RAGError
 from .llm import CompletionModel, parse_json_object
 from .pipeline import RAGPipeline
 
@@ -51,8 +51,22 @@ class CaseResult:
     answer: str | None = None  # None in retrieval-only runs
     matched_keywords: list[str] = field(default_factory=list)
     judgement: Judgement | None = None
-    error: str | None = None  # set when an LLM call failed for this question
+    error: str | None = None  # an LLM call failed: the question is not scored
     standalone: str | None = None  # follow-ups: the question as rewritten for retrieval
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "CaseResult":
+        """Rebuild a result from ``EvalReport.to_dict`` output (for ``--resume``)."""
+        judgement = data.get("judgement")
+        return cls(
+            case=EvalCase(**data["case"]),
+            retrieved_pages=list(data["retrieved_pages"]),
+            answer=data.get("answer"),
+            matched_keywords=list(data.get("matched_keywords") or []),
+            judgement=Judgement(**judgement) if judgement else None,
+            error=data.get("error"),
+            standalone=data.get("standalone"),
+        )
 
     @property
     def first_hit_rank(self) -> int | None:
@@ -71,6 +85,11 @@ class CaseResult:
         return bool(self.matched_keywords)
 
 
+def _case_key(case: EvalCase) -> str:
+    """Identifies a case, expected answers included: editing a case means rerunning it."""
+    return json.dumps(asdict(case), sort_keys=True)
+
+
 def _share(values: Sequence[bool]) -> float | None:
     return sum(values) / len(values) if values else None
 
@@ -80,21 +99,37 @@ def _pct(value: float | None) -> str:
 
 
 class EvalReport:
-    def __init__(self, results: list[CaseResult], final_k: int):
-        self.results, self.final_k = results, final_k
+    """Scores over the questions that ran without errors. A question whose LLM call
+    failed says nothing about answer quality, so it is counted separately in
+    ``errors`` instead of as a wrong answer. ``stopped`` is set when the run ended early
+    (a daily quota ran out) and some questions were not run at all."""
+
+    def __init__(
+        self, results: list[CaseResult], final_k: int, stopped: str | None = None, total: int = 0
+    ):
+        self.results, self.final_k, self.stopped = results, final_k, stopped
+        self.total = max(total, len(results))  # questions in the set, run or not
+
+    @property
+    def scored(self) -> list[CaseResult]:
+        return [r for r in self.results if r.error is None]
+
+    @property
+    def errors(self) -> list[CaseResult]:
+        return [r for r in self.results if r.error is not None]
 
     @property
     def recall(self) -> float:
-        return _share([r.retrieval_hit for r in self.results]) or 0.0
+        return _share([r.retrieval_hit for r in self.scored]) or 0.0
 
     @property
     def mrr(self) -> float:
-        ranks = [r.first_hit_rank for r in self.results]
+        ranks = [r.first_hit_rank for r in self.scored]
         return sum(1 / r for r in ranks if r) / len(ranks) if ranks else 0.0
 
     @property
     def answered(self) -> list[CaseResult]:
-        return [r for r in self.results if r.answer is not None]
+        return [r for r in self.scored if r.answer is not None]
 
     @property
     def accuracy(self) -> float | None:
@@ -102,7 +137,7 @@ class EvalReport:
 
     @property
     def judged(self) -> list[Judgement]:
-        return [r.judgement for r in self.results if r.judgement]
+        return [r.judgement for r in self.scored if r.judgement]
 
     @property
     def judge_accuracy(self) -> float | None:
@@ -114,13 +149,15 @@ class EvalReport:
 
     def summary(self) -> dict[str, Any]:
         return {
-            "questions": len(self.results),
+            "questions": self.total,
+            "scored": len(self.scored),
+            "errors": len(self.errors),
+            "not_run": self.total - len(self.results),
             f"recall@{self.final_k}": self.recall,
             "mrr": round(self.mrr, 4),
             "keyword_accuracy": self.accuracy,
             "judge_accuracy": self.judge_accuracy,
             "faithfulness": self.faithfulness,
-            "errors": sum(r.error is not None for r in self.results),
         }
 
     def to_dict(self) -> dict[str, Any]:
@@ -141,8 +178,19 @@ class EvalReport:
                 f"Judge accuracy: {_pct(self.judge_accuracy)}   "
                 f"Faithfulness: {_pct(self.faithfulness)}"
             )
+        if self.errors or self.stopped:
+            print(
+                f"Scored {len(self.scored)} of {self.total} questions: {len(self.errors)} failed "
+                f"with errors and {self.total - len(self.results)} did not run. "
+                "The scores above cover only the questions scored."
+            )
+        if self.stopped:
+            print(f"STOPPED EARLY: {self.stopped}")
         print()
         for r in self.results:
+            if r.error:
+                print(f"ERROR | {r.case.question}\n    {r.error}")
+                continue
             line = f"retrieval {'OK  ' if r.retrieval_hit else 'MISS'}"
             if r.answer is not None:
                 line += f" | keywords {'OK  ' if r.answer_ok else 'MISS'}"
@@ -153,9 +201,6 @@ class EvalReport:
             if r.case.history:
                 print(f"    after: {' / '.join(r.case.history)}")
                 print(f"    rewritten as: {r.standalone}")
-            if r.error:
-                print(f"    ERROR: {r.error}")
-                continue
             if not r.retrieval_hit:
                 pages = [p + 1 for p in r.retrieved_pages]
                 expected = [p + 1 for p in r.case.expected_pages]
@@ -185,6 +230,7 @@ class Evaluator:
         self._pipeline = pipeline
         self._final_k = final_k or pipeline.config.final_k
         self._judge = judge
+        self.stopped: str | None = None  # why the run stopped early (daily quota), if it did
 
     @staticmethod
     def load_cases(path: str, set_name: str) -> list[EvalCase]:
@@ -197,17 +243,47 @@ class Evaluator:
         # models sometimes emit non-breaking / narrow spaces inside numbers
         return re.sub(r"[\u00a0\u202f\u2009]", " ", text).lower()
 
-    def run(self, cases: list[EvalCase], generate: bool = True) -> EvalReport:
+    def run(
+        self,
+        cases: list[EvalCase],
+        generate: bool = True,
+        previous: Sequence[CaseResult] = (),
+    ) -> EvalReport:
         """``generate=False`` scores retrieval only (no LLM calls when expansion is off).
 
         A question whose LLM call fails (after the client's retries) is recorded with
-        its error and scored as wrong; the run carries on with the next question.
+        its error and left out of the scores; the run carries on with the next question.
+        When a daily quota runs out, the run stops: the remaining questions (and later
+        runs with this evaluator) are not attempted, and ``stopped`` says why.
+
+        ``previous`` holds results of an earlier run of the same cases: those that
+        completed without errors are reused instead of run again.
         """
         if not generate and any(c.history for c in cases):
             raise ValueError("follow-up cases need the LLM: they cannot run retrieval-only")
-        return EvalReport([self._run_case(c, generate) for c in cases], self._final_k)
+        done = {_case_key(r.case): r for r in previous if self._reusable(r, generate)}
+        results: list[CaseResult] = []
+        for case in cases:
+            if (reused := done.get(_case_key(case))) is not None:
+                results.append(reused)
+                continue
+            if self.stopped:
+                break
+            try:
+                results.append(self._run_case(case, generate))
+            except QuotaExceededError as exc:
+                self.stopped = str(exc)
+        return EvalReport(results, self._final_k, self.stopped, total=len(cases))
+
+    def _reusable(self, result: CaseResult, generate: bool) -> bool:
+        if result.error is not None:
+            return False
+        if generate and result.answer is None:
+            return False
+        return not (generate and self._judge is not None and result.judgement is None)
 
     def _run_case(self, case: EvalCase, generate: bool) -> CaseResult:
+        """Raises ``QuotaExceededError``; other LLM failures are recorded in the result."""
         result = CaseResult(case, retrieved_pages=[])
         try:
             # retrieve once, use the same passages for both retrieval and answer scoring
@@ -225,27 +301,23 @@ class Evaluator:
             if not generate:
                 return result
             answer = self._pipeline.generate(case.question, docs, history).text
+            normalized = self._normalize(answer)
+            result.answer = answer
+            result.matched_keywords = [
+                k for k in case.expected_answer_contains if k.lower() in normalized
+            ]
+            if self._judge is not None:
+                passages = prompts.format_passages(
+                    [(d.metadata["page"] + 1, d.page_content) for d in docs]
+                )
+                # a follow-up ("what was it in 2024?") only makes sense with its rewrite
+                question = result.standalone or case.question
+                result.judgement = self._grade(question, case, passages, answer)
+        except QuotaExceededError:
+            raise
         except RAGError as exc:
             logger.error("eval question failed", extra={"question": case.question})
             result.error = str(exc)
-            if generate:
-                result.answer = ""
-                if self._judge is not None:
-                    result.judgement = Judgement(False, False, "not graded: the question failed")
-            return result
-
-        normalized = self._normalize(answer)
-        result.answer = answer
-        result.matched_keywords = [
-            k for k in case.expected_answer_contains if k.lower() in normalized
-        ]
-        if self._judge is not None:
-            passages = prompts.format_passages(
-                [(d.metadata["page"] + 1, d.page_content) for d in docs]
-            )
-            # a follow-up ("what was it in 2024?") only makes sense with its rewrite
-            question = result.standalone or case.question
-            result.judgement = self._grade(question, case, passages, answer)
         return result
 
     def _grade(self, question: str, case: EvalCase, passages: str, answer: str) -> Judgement:
@@ -253,8 +325,10 @@ class Evaluator:
         reference = " / ".join(case.expected_answer_contains)
         try:
             reply = self._judge.complete(prompts.judge(question, reference, passages, answer))
+        except QuotaExceededError:
+            raise
         except RAGError as exc:
-            return Judgement(False, False, f"judge call failed: {exc}")
+            raise LLMError(f"judge call failed: {exc}") from exc
         data = parse_json_object(reply)
         if data is None or "correct" not in data:
             logger.warning("judge reply was not valid JSON", extra={"reply": reply[:200]})
@@ -265,13 +339,28 @@ class Evaluator:
             reason=str(data.get("reason", "")),
         )
 
-    def check_unanswerable(self, questions: list[str]) -> list[UnanswerableResult]:
+    def check_unanswerable(
+        self, questions: list[str], previous: Sequence[UnanswerableResult] = ()
+    ) -> list[UnanswerableResult]:
         """Questions the document cannot answer: the pipeline should decline, not guess.
-        A failed call is not a decline: it is recorded as an error and scored as a miss."""
+
+        A failed call is neither a decline nor a guess: it is recorded as an error and
+        not counted. Results in ``previous`` without errors are reused, and a daily quota
+        running out stops the checks as in ``run``.
+        """
+        done = {r.question: r for r in previous if r.error is None}
         results = []
         for q in questions:
+            if q in done:
+                results.append(done[q])
+                continue
+            if self.stopped:
+                break
             try:
                 answer = self._pipeline.ask(q, final_k=self._final_k)
+            except QuotaExceededError as exc:
+                self.stopped = str(exc)
+                break
             except RAGError as exc:
                 results.append(UnanswerableResult(q, "", declined=False, error=str(exc)))
                 continue
@@ -279,12 +368,18 @@ class Evaluator:
         return results
 
     @staticmethod
-    def print_unanswerable(results: list[UnanswerableResult]) -> None:
-        declined = sum(r.declined for r in results)
-        print(f"Correctly declined: {declined}/{len(results)}\n")
+    def print_unanswerable(results: list[UnanswerableResult], total: int | None = None) -> None:
+        scored = [r for r in results if r.error is None]
+        declined = sum(r.declined for r in scored)
+        print(f"Correctly declined: {declined}/{len(scored)}")
+        errors, not_run = len(results) - len(scored), (total or len(results)) - len(results)
+        if errors or not_run:
+            print(f"({errors} failed with errors and {not_run} did not run: not counted)")
+        print()
         for r in results:
-            print(f"{'OK  ' if r.declined else 'MISS'} | {r.question}")
             if r.error:
-                print(f"    ERROR: {r.error}")
-            elif not r.declined:
+                print(f"ERROR | {r.question}\n    {r.error}")
+                continue
+            print(f"{'OK  ' if r.declined else 'MISS'} | {r.question}")
+            if not r.declined:
                 print(f"    answer: {r.answer}")

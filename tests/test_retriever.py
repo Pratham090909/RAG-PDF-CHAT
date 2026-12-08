@@ -77,3 +77,16 @@ class TestReranker:
             ["a1 a2 a3", "b1 b2 b3 b4"], docs, 2
         )
         assert 0 in [d.metadata["chunk_id"] for d in ranked]
+
+    def test_search_weight_keeps_a_top_search_result_the_reranker_dislikes(self):
+        # doc 0 came first from hybrid search (say, a table of numbers) but shares no
+        # words with the query, so the reranker alone ranks it last
+        docs = _chunks(["x y z", "revenue", "2025", "revenue 2025 a", "revenue b"])
+        reranker = Reranker("unused", model=OverlapScorer())
+
+        def top3(weight: float) -> list[int]:
+            ranked = reranker.rank(["revenue 2025"], docs, 3, search_weight=weight)
+            return [d.metadata["chunk_id"] for d in ranked]
+
+        assert 0 not in top3(0.0)
+        assert 0 in top3(1.0)

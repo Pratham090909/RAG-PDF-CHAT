@@ -19,3 +19,7 @@ class IndexNotBuiltError(RAGError, RuntimeError):
 
 class LLMError(RAGError, RuntimeError):
     """The LLM call failed after all retries (rate limit, timeout, network or API error)."""
+
+
+class QuotaExceededError(LLMError):
+    """A daily usage limit is used up: retrying within minutes will not help."""

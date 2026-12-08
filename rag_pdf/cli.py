@@ -20,8 +20,8 @@ from typing import Any
 
 from .chat import ChatSession
 from .config import Config
-from .errors import RAGError
-from .evaluator import Evaluator
+from .errors import ConfigurationError, RAGError
+from .evaluator import CaseResult, Evaluator, UnanswerableResult
 from .llm import LLMClient
 from .logging_utils import setup_logging
 from .pipeline import RAGPipeline, Source
@@ -127,6 +127,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="score retrieval only; with --no-expand this makes no LLM calls (no API key)",
     )
     ev.add_argument("--output", help="also write the full results to this JSON file")
+    ev.add_argument(
+        "--resume",
+        metavar="RESULTS_JSON",
+        help="continue an earlier run: reuse its results for questions that completed "
+        "and run the rest; results are written back to this file unless --output is given",
+    )
     ev.add_argument("--verbose", action="store_true", help="print every answer")
 
     srv = sub.add_parser("serve", help="local web UI for chatting with PDFs")
@@ -214,7 +220,11 @@ def ask_and_print(session: ChatSession, question: str, stream: bool = True) -> N
     print()
 
 
-def run_eval(args: argparse.Namespace, config: Config) -> None:
+def run_eval(args: argparse.Namespace, config: Config) -> int:
+    settings = _run_settings(config, args)
+    previous = _load_previous(args.resume, settings) if args.resume else {}
+    output_path = args.output or args.resume
+
     pipeline = RAGPipeline(config)
     pipeline.index_pdf(args.pdf)
     judge = None
@@ -224,7 +234,8 @@ def run_eval(args: argparse.Namespace, config: Config) -> None:
 
     with open(args.data, encoding="utf-8") as f:
         data = json.load(f)
-    output: dict[str, Any] = {"config": _run_settings(config, args)}
+    # sets this run does not touch keep their earlier results
+    output: dict[str, Any] = {**previous, "config": settings}
 
     names = {"both": ["eval_set", "test_set"], "all": list(EVAL_SETS)}.get(
         args.eval_set, [args.eval_set]
@@ -235,21 +246,67 @@ def run_eval(args: argparse.Namespace, config: Config) -> None:
         if args.retrieval_only and any(c.history for c in cases):
             print("skipped: follow-up questions are rewritten by the LLM, so they need it")
             continue
-        report = evaluator.run(cases, generate=not args.retrieval_only)
+        earlier = [CaseResult.from_dict(r) for r in previous.get(name, {}).get("results", [])]
+        report = evaluator.run(cases, generate=not args.retrieval_only, previous=earlier)
         report.print(verbose=args.verbose)
         output[name] = report.to_dict()
 
     if args.unanswerable and not args.retrieval_only:
         print("\n===== unanswerable questions =====")
-        results = evaluator.check_unanswerable(data["unanswerable"])
-        Evaluator.print_unanswerable(results)
+        questions = data["unanswerable"]
+        earlier_u = [UnanswerableResult(**r) for r in previous.get("unanswerable", [])]
+        results = evaluator.check_unanswerable(questions, previous=earlier_u)
+        Evaluator.print_unanswerable(results, total=len(questions))
         output["unanswerable"] = [asdict(r) for r in results]
 
-    if args.output:
-        with open(args.output, "w", encoding="utf-8") as f:
+    if output_path:
+        with open(output_path, "w", encoding="utf-8") as f:
             json.dump(output, f, indent=2, ensure_ascii=False)
             f.write("\n")
-        print(f"\nResults written to {args.output}")
+        print(f"\nResults written to {output_path}")
+    if evaluator.stopped:
+        print(f"\nThe run stopped early: {evaluator.stopped}", file=sys.stderr)
+        if output_path:
+            print(
+                f"Finish it later with the same command plus --resume {output_path}: "
+                "questions already scored are not run again.",
+                file=sys.stderr,
+            )
+        return 1
+    return 0
+
+
+# Settings that don't change results, so a run may be resumed with different values.
+_RESUME_IGNORED = {
+    "log_level",
+    "log_format",
+    "cache_dir",
+    "cache_index",
+    "llm_timeout",
+    "llm_max_retries",
+    "retrieval_only",
+}
+
+
+def _load_previous(path: str, settings: dict[str, Any]) -> dict[str, Any]:
+    """Results of an earlier run, checked to come from the same settings."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            previous: dict[str, Any] = json.load(f)
+    except FileNotFoundError:
+        return {}  # nothing to resume yet: start a fresh run that writes this file
+    old = previous.get("config", {})
+    changed = sorted(
+        k
+        for k in set(old) | set(settings)
+        if k not in _RESUME_IGNORED and old.get(k) != settings.get(k)
+    )
+    if changed:
+        raise ConfigurationError(
+            f"{path} was produced with different settings ({', '.join(changed)}), "
+            "so its results can't be combined with this run."
+        )
+    return previous
 
 
 def run_serve(args: argparse.Namespace, config: Config) -> None:
@@ -296,7 +353,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == "serve":
             run_serve(args, config)
         else:
-            run_eval(args, config)
+            return run_eval(args, config)
     except (RAGError, FileNotFoundError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

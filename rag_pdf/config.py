@@ -57,6 +57,8 @@ class Config(BaseSettings):
     vector_weight: float = Field(default=0.5, ge=0.0)
     rrf_c: int = Field(default=60, ge=0)  # rank-fusion constant for the hybrid search
     rerank_fusion_c: int = Field(default=10, ge=0)  # rank-fusion constant across rewritten queries
+    # weight of the first-stage search ranking in the final ranking (the reranker's is 1)
+    search_rank_weight: float = Field(default=0.5, ge=0.0)
     expand_queries: bool = True  # rewrite the question into filing-style keywords
 
     # evaluation

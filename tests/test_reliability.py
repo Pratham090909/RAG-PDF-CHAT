@@ -9,7 +9,15 @@ import numpy as np
 import pytest
 from langchain_core.documents import Document
 
-from rag_pdf import ChatSession, Config, EvalCase, Evaluator, LLMError, RAGPipeline
+from rag_pdf import (
+    ChatSession,
+    Config,
+    EvalCase,
+    Evaluator,
+    LLMError,
+    QuotaExceededError,
+    RAGPipeline,
+)
 from rag_pdf.cli import ask_and_print
 from rag_pdf.index_store import CachedIndex, IndexStore, cache_key
 from rag_pdf.llm import LLMClient
@@ -213,6 +221,39 @@ class TestLLMClientReliability:
         with pytest.raises(LLMError):
             list(client.stream("hi"))
 
+    def _client_raising(self, config, error):
+        client = LLMClient(config, api_key="test-key")
+
+        class Broken:
+            def invoke(self, prompt):
+                raise error
+
+        client._llm = Broken()  # type: ignore[assignment]
+        return client
+
+    @staticmethod
+    def _rate_limit(message: str) -> groq.RateLimitError:
+        response = httpx.Response(429, request=_request())
+        return groq.RateLimitError(message, response=response, body=None)
+
+    def test_daily_limit_becomes_quota_error_with_a_clean_message(self, config):
+        error = self._rate_limit(
+            "Error code: 429 - Rate limit reached for model `m` in organization `org_secret` "
+            "on tokens per day (TPD): Limit 200000, Used 199678. "
+            "Please try again in 6m37.871999999s. Need more tokens?"
+        )
+        with pytest.raises(QuotaExceededError) as info:
+            self._client_raising(config, error).complete("hi")
+        message = str(info.value)
+        assert "daily usage limit" in message and "try again in 6m37s" in message
+        assert "org_secret" not in message  # the raw error names the Groq organization
+
+    def test_per_minute_limit_stays_a_plain_llm_error(self, config):
+        error = self._rate_limit("Rate limit reached on tokens per minute (TPM). Try again.")
+        with pytest.raises(LLMError) as info:
+            self._client_raising(config, error).complete("hi")
+        assert not isinstance(info.value, QuotaExceededError)
+
     def test_stream_yields_text_pieces(self, config):
         client = LLMClient(config, api_key="test-key")
 
@@ -249,24 +290,37 @@ class TestEvaluatorSurvivesFailures:
         evaluator = Evaluator(make_pipeline(llm=FailOnce(), expand_queries=False), judge=judge)
         report = evaluator.run(self.CASES)
         failed, ok = report.results
-        assert failed.error and failed.answer == "" and not failed.judgement.correct
+        assert failed.error and failed.answer is None and failed.judgement is None
         assert ok.error is None and ok.answer_ok and ok.judgement.correct
-        assert report.summary()["errors"] == 1
-        assert report.judge_accuracy == 0.5  # the failure counts as wrong
+        summary = report.summary()
+        assert (summary["questions"], summary["scored"], summary["errors"]) == (2, 1, 1)
+        # a failed call says nothing about answer quality: it is not scored as wrong
+        assert report.judge_accuracy == 1.0 and report.faithfulness == 1.0
 
-    def test_failed_judge_counts_as_wrong(self, make_pipeline):
+    def test_failed_judge_is_an_error_not_a_wrong_answer(self, make_pipeline):
         judge = FailingLLM()
         report = Evaluator(make_pipeline(expand_queries=False), judge=judge).run(self.CASES[:1])
-        assert "judge call failed" in report.results[0].judgement.reason
+        result = report.results[0]
+        assert "judge call failed" in result.error and result.judgement is None
+        assert report.judge_accuracy is None
 
-    def test_failed_unanswerable_question_is_not_a_decline(self, make_pipeline, capsys):
+    def test_report_says_how_many_questions_were_scored(self, make_pipeline, capsys):
+        evaluator = Evaluator(make_pipeline(llm=FailingLLM("numbered passages")))
+        evaluator.run(self.CASES).print()
+        out = capsys.readouterr().out
+        assert "Scored 0 of 2 questions: 2 failed with errors" in out
+        assert "ERROR | total revenues 2025" in out
+
+    def test_failed_unanswerable_question_is_not_counted(self, make_pipeline, capsys):
         evaluator = Evaluator(
             make_pipeline(llm=FailingLLM("numbered passages"), expand_queries=False)
         )
         results = evaluator.check_unanswerable(["What was revenue in 2015?"])
         assert results[0].declined is False and "rate limited" in results[0].error
         Evaluator.print_unanswerable(results)
-        assert "ERROR: rate limited" in capsys.readouterr().out
+        out = capsys.readouterr().out
+        assert "Correctly declined: 0/0" in out and "1 failed with errors" in out
+        assert "ERROR | What was revenue in 2015?" in out
 
 
 # ---------------------------------------------------------------- streaming

@@ -22,28 +22,36 @@ HEADER_PREFIX = "["
 HEADER_SEPARATOR = " | "
 MAX_HEADING_LEN = 120
 MAX_CAPTION_LEN = 300
-# A caption is carried into chunks that start at most this many characters after it.
-CAPTION_REACH = 1500
+# A caption is carried into chunks that start at most this many characters after it:
+# about one page, the length of a financial statement.
+CAPTION_REACH = 4000
 # Bump when chunking output changes, so indexes cached by older code are rebuilt.
-CHUNKER_VERSION = 2
+CHUNKER_VERSION = 3
 
 # A line that introduces a table: "... consisted of the following (in millions):"
 _CAPTION_LINE_RE = re.compile(
     r"^.*\b(?:following|as follows|in millions|in thousands|in billions)\b.*:[ \t]*$",
     re.M | re.I,
 )
+# A statement title above its units: "Consolidated Balance Sheets\n(in millions, ...)"
+_TITLE_RE = re.compile(
+    r"^([^\n]{3,120})\n(\((?:dollars )?in (?:millions|thousands|billions)[^)\n]*\))[ \t]*$",
+    re.M | re.I,
+)
 _SENTENCE_END_RE = re.compile(r"[.!?](?:\s|$)")
 
 
 def find_captions(text: str) -> list[tuple[int, str]]:
-    """(start, sentence) for each table caption in ``text``.
+    """(start, caption) for each table caption in ``text``, in order of position.
 
-    Captions often wrap ("... for the years ended December 31, 2025, 2024 and\\n2023
-    consisted of the following (in millions):"). While a line starts in lowercase or
-    with a digit it continues the line above, so up to two lines above are included,
-    from the start of their last sentence.
+    Two forms are recognised. A sentence that ends with a colon: captions often wrap
+    ("... for the years ended December 31, 2025, 2024 and\\n2023 consisted of the
+    following (in millions):"), and while a line starts in lowercase or with a digit it
+    continues the line above, so up to two lines above are included, from the start of
+    their last sentence. And a title above a units line, as financial statements have:
+    "Consolidated Balance Sheets\\n(in millions, except per share data)".
     """
-    found: list[tuple[int, str]] = []
+    found = [(m.start(), f"{m.group(1).strip()} {m.group(2)}") for m in _TITLE_RE.finditer(text)]
     for m in _CAPTION_LINE_RE.finditer(text):
         start = m.start()
         for _ in range(2):
@@ -57,7 +65,7 @@ def find_captions(text: str) -> list[tuple[int, str]]:
         sentence = " ".join(text[start : m.end()].split())
         if 10 <= len(sentence) <= MAX_CAPTION_LEN:
             found.append((start, sentence))
-    return found
+    return sorted(found)
 
 
 def _continues_sentence(first_char: str) -> bool:
