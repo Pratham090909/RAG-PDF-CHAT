@@ -336,7 +336,8 @@
         "Nasdaq"
       ],
       "expected_pages": [
-        0
+        0,
+        31
       ]
     },
     {
@@ -345,7 +346,8 @@
         "TSLA"
       ],
       "expected_pages": [
-        0
+        0,
+        31
       ]
     },
     {

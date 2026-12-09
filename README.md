@@ -189,19 +189,21 @@ The tests replace the embedding model, cross-encoder and LLM with small fakes (s
 
 ## Results
 
-Questions and expected answers are in [`eval_data.json`](eval_data.json). Latest run (default settings, 8 passages, `openai/gpt-oss-120b`), with full answers and judge reasoning in [`eval_results/2026-12-07-tesla-10k.json`](eval_results/2026-12-07-tesla-10k.json):
+Questions and expected answers are in [`eval_data.json`](eval_data.json). Latest run (default settings, 8 passages, answers by `openai/gpt-oss-120b`, judged by `openai/gpt-oss-20b`), with full answers, rewrites and judge reasoning in [`eval_results/2026-12-08-tesla-10k.json`](eval_results/2026-12-08-tesla-10k.json):
 
-| Test set | Recall@8 | MRR | Keyword accuracy | Judge: correct | Judge: faithful |
+| Question set | Recall@8 | MRR | Keyword accuracy | Judge: correct | Judge: faithful |
 |---|---|---|---|---|---|
-| 10-question dev set (used while tuning) | 100% | 0.858 | 100% | 100% | 100% |
-| 14 held-out questions (not used for tuning) | 92.9% | 0.679 | 92.9% | 92.9% | 100% |
-| 3 unanswerable questions | n/a | n/a | n/a | 3/3 declined | n/a |
+| 10-question dev set (used while tuning) | 100% | 0.914 | 100% | 100% | 100% |
+| 35 held-out questions | 94.3% | 0.703 | 94.3% | 94.3% | 100% |
+| 6 follow-up conversations | 100% | 0.722 | 100% | 100% | 100% |
+| 7 unanswerable questions | n/a | n/a | n/a | 7/7 declined | n/a |
 
-- **No hallucinations in 27 questions.** Every claim was supported by the retrieved passages, and all three questions the filing cannot answer (other years, other companies, data it doesn't report) were declined.
-- **The one miss is retrieval.** "How much revenue did Tesla earn from the United States?" needs the geographic revenue table on page 97, which did not make the top 8. It is borderline: without the query rewrite it ranks 7th. The model correctly said it couldn't find the figure instead of guessing.
-- **Before the citation and structured-answer changes**, the same dev set scored 80% on keywords. Both misses were correct answers in a different form ("$94.83 billion", "no disclosures to report"). The answer prompt now asks for figures exactly as the filing states them, and the LLM judge allows for differences in wording.
+- **No hallucinations in 58 questions.** Every claim was supported by the retrieved passages, and all seven questions the filing cannot answer (other years, other companies, forecasts, data it doesn't report) were declined.
+- **The earlier miss is fixed.** "How much revenue did Tesla earn from the United States?" failed because the chunk holding the geographic revenue rows had lost the sentence introducing the table. Carrying table captions into chunks fixed it; all 14 of the original held-out questions are now answered correctly.
+- **Follow-ups work.** All six conversations were rewritten into correct standalone questions ("What was it in 2024?" became "What was the energy generation and storage segment revenue in 2024?") and answered correctly.
+- **Two misses remain, both retrieval.** "Total stockholders' equity" needs the balance sheet: hybrid search ranks it 2nd, and without the query rewrite it reaches the top 8, but the rewrite pulls in the equity incentive notes instead. "Since what year has the current auditor served Tesla?" needs one sentence at the end of the audit report. In both cases the model said it couldn't find the answer rather than guessing.
 
-Read these numbers with care: 27 questions is a small sample, the dev set was used while tuning, and the judge is the same model that answers (`--judge-model` lets you pick a different one). The held-out set is the fairer measure.
+Read these numbers with care. The 21 newest held-out questions were written after the table-caption change, but the weight that fuses the search ranking into reranking was chosen by looking at all 45 single questions, so the held-out set is not fully unseen for that one setting. One held-out question moves the score by about 3 points. Two page labels were corrected after this run: the trading symbol and stock exchange also appear on page 32, where the model found them, so the run was rescored from its saved retrieved pages without new LLM calls.
 
 ## What I learned
 
