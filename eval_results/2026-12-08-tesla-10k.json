@@ -1,0 +1,1979 @@
+{
+  "config": {
+    "llm_model": "openai/gpt-oss-120b",
+    "temperature": 0.0,
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "reranker_model": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+    "llm_timeout": 60.0,
+    "llm_max_retries": 3,
+    "cache_index": true,
+    "cache_dir": ".rag_cache",
+    "table_mode": "text",
+    "section_headers": true,
+    "table_captions": true,
+    "chunk_size": 1000,
+    "chunk_overlap": 200,
+    "search_k": 20,
+    "candidate_k": 30,
+    "final_k": 8,
+    "bm25_weight": 0.5,
+    "vector_weight": 0.5,
+    "rrf_c": 60,
+    "rerank_fusion_c": 10,
+    "search_rank_weight": 0.5,
+    "expand_queries": true,
+    "judge_model": "openai/gpt-oss-20b",
+    "max_history_turns": 3,
+    "log_level": "WARNING",
+    "log_format": "text",
+    "judge": true,
+    "retrieval_only": false,
+    "pdf": "data/tsla-20251231-gen.pdf"
+  },
+  "eval_set": {
+    "summary": {
+      "questions": 10,
+      "scored": 10,
+      "errors": 0,
+      "not_run": 0,
+      "recall@8": 1.0,
+      "mrr": 0.9143,
+      "keyword_accuracy": 1.0,
+      "judge_accuracy": 1.0,
+      "faithfulness": 1.0
+    },
+    "results": [
+      {
+        "case": {
+          "question": "What was Tesla's total revenue for fiscal year 2025?",
+          "expected_answer_contains": [
+            "94,827"
+          ],
+          "expected_pages": [
+            52
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          52,
+          95,
+          53,
+          55,
+          33,
+          51,
+          59,
+          57
+        ],
+        "answer": "Tesla's total revenue for fiscal year 2025 was $94,827 million (approximately $94.83 billion) [1][5]",
+        "matched_keywords": [
+          "94,827"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states Tesla's 2025 total revenue as 94,827 million and cites passages that support this figure."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What was Tesla's net income for 2025?",
+          "expected_answer_contains": [
+            "3,855"
+          ],
+          "expected_pages": [
+            52,
+            53,
+            55
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          53,
+          55,
+          52,
+          51,
+          92,
+          33,
+          95,
+          91
+        ],
+        "answer": "Tesla's net income for 2025 was $3,855 million [1].",
+        "matched_keywords": [
+          "3,855"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states Tesla's 2025 net income as $3,855 million and cites the appropriate passage."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What was Tesla's gross profit for 2025?",
+          "expected_answer_contains": [
+            "17,094"
+          ],
+          "expected_pages": [
+            52
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          52,
+          53,
+          55,
+          95,
+          96,
+          51,
+          40,
+          92
+        ],
+        "answer": "$17,094 million [1]",
+        "matched_keywords": [
+          "17,094"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer correctly states Tesla's 2025 gross profit of $17,094 million and cites the source."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What were Tesla's total operating expenses in 2025?",
+          "expected_answer_contains": [
+            "12,739"
+          ],
+          "expected_pages": [
+            52
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          52,
+          51,
+          55,
+          85,
+          95,
+          49,
+          79,
+          33
+        ],
+        "answer": "Tesla's total operating expenses in 2025 were $12,739 million [1].",
+        "matched_keywords": [
+          "12,739"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer correctly states the 2025 operating expenses of $12,739 million and cites the passage that contains this figure."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "How much cash and cash equivalents did Tesla have as of December 31, 2025?",
+          "expected_answer_contains": [
+            "16,513"
+          ],
+          "expected_pages": [
+            51
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          51,
+          65,
+          95,
+          73,
+          55,
+          44,
+          73,
+          73
+        ],
+        "answer": "Tesla had $16,513 million in cash and cash equivalents as of December 31, 2025 [1].",
+        "matched_keywords": [
+          "16,513"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer correctly states $16,513 million, matching the reference and supported by passage [1]."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "Who is Tesla's Chief Executive Officer?",
+          "expected_answer_contains": [
+            "Elon Musk"
+          ],
+          "expected_pages": [
+            21,
+            105,
+            138
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          138,
+          21,
+          105,
+          137,
+          20,
+          138,
+          103,
+          28
+        ],
+        "answer": "Elon Musk is Tesla's Chief Executive Officer [1] [3]",
+        "matched_keywords": [
+          "Elon Musk"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states Elon Musk is Tesla's CEO, which matches the reference fact and is supported by passages 1 and 3."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "Where is Tesla headquartered?",
+          "expected_answer_contains": [
+            "Austin"
+          ],
+          "expected_pages": [
+            0,
+            30
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          135,
+          134,
+          56,
+          135,
+          133,
+          134,
+          0,
+          118
+        ],
+        "answer": "Tesla’s headquarters are at 1 Tesla Road, Austin, Texas 78725 [7]",
+        "matched_keywords": [
+          "Austin"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer correctly states Austin and the address is supported by passage 7."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 7
+      },
+      {
+        "case": {
+          "question": "Where can investors find details about Tesla's material pending legal proceedings?",
+          "expected_answer_contains": [
+            "Note 13"
+          ],
+          "expected_pages": [
+            30,
+            92,
+            93
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          93,
+          30,
+          93,
+          14,
+          138,
+          93,
+          26,
+          93
+        ],
+        "answer": "Investors can find a description of Tesla's material pending legal proceedings in Note 13, \"Commitments and Contingencies,\" to the consolidated financial statements included elsewhere in the Annual Report on Form 10-K. [2]",
+        "matched_keywords": [
+          "Note 13"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer accurately reflects the reference and is directly supported by passage 2."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "By how much did energy generation and storage revenue increase in 2025 compared to 2024?",
+          "expected_answer_contains": [
+            "2.69 billion"
+          ],
+          "expected_pages": [
+            40
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          40,
+          41,
+          41,
+          41,
+          61,
+          67,
+          96,
+          57
+        ],
+        "answer": "Energy generation and storage revenue increased by $2.69 billion in 2025 compared to 2024 [1].",
+        "matched_keywords": [
+          "2.69 billion"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the $2.69 billion increase and is directly supported by passage 1."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "Does Tesla have any mine safety disclosures to report?",
+          "expected_answer_contains": [
+            "not applicable"
+          ],
+          "expected_pages": [
+            30
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          30,
+          2,
+          31,
+          94,
+          26,
+          22,
+          137,
+          48
+        ],
+        "answer": "No, Tesla reports that it has no mine safety disclosures; Item 4 is listed as not applicable [1].",
+        "matched_keywords": [
+          "not applicable"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states that Tesla has no mine safety disclosures, matching the reference fact that Item 4 is not applicable, and this claim is supported by passage 1."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      }
+    ]
+  },
+  "test_set": {
+    "summary": {
+      "questions": 35,
+      "scored": 35,
+      "errors": 0,
+      "not_run": 0,
+      "recall@8": 0.9428571428571428,
+      "mrr": 0.7029,
+      "keyword_accuracy": 0.9428571428571428,
+      "judge_accuracy": 0.9428571428571428,
+      "faithfulness": 1.0
+    },
+    "results": [
+      {
+        "case": {
+          "question": "What was energy generation and storage segment revenue in 2025?",
+          "expected_answer_contains": [
+            "12,771",
+            "12.77"
+          ],
+          "expected_pages": [
+            96
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          40,
+          41,
+          96,
+          96,
+          41,
+          59,
+          57,
+          97
+        ],
+        "answer": "The energy generation and storage segment revenue in 2025 was $12,771 million [4]",
+        "matched_keywords": [
+          "12,771"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer correctly states the 2025 revenue of $12,771 million and cites a passage that provides that figure."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 3
+      },
+      {
+        "case": {
+          "question": "How much revenue did Tesla earn from the United States in 2025?",
+          "expected_answer_contains": [
+            "47,627",
+            "47.6"
+          ],
+          "expected_pages": [
+            96
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          52,
+          59,
+          95,
+          96,
+          33,
+          93,
+          93,
+          92
+        ],
+        "answer": "Tesla earned $47,627 million in revenue from the United States in 2025 [4].",
+        "matched_keywords": [
+          "47,627"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer correctly states the US revenue figure of $47,627 million and cites the supporting passage."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 4
+      },
+      {
+        "case": {
+          "question": "What was gross profit for the energy generation and storage segment in 2025?",
+          "expected_answer_contains": [
+            "3,802",
+            "3.80"
+          ],
+          "expected_pages": [
+            96
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          96,
+          96,
+          41,
+          40,
+          67,
+          97,
+          40,
+          41
+        ],
+        "answer": "$3,802 million [1]",
+        "matched_keywords": [
+          "3,802"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the 2025 gross profit of $3,802 million for the energy generation and storage segment, matching the reference and supported by passage [1]."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What was selling, general and administrative expense in 2025?",
+          "expected_answer_contains": [
+            "5,834",
+            "5.83"
+          ],
+          "expected_pages": [
+            42
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          85,
+          42,
+          42,
+          83,
+          86,
+          85,
+          52,
+          44
+        ],
+        "answer": "$5,834 million [2] [7]",
+        "matched_keywords": [
+          "5,834"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the 2025 SG&A expense of $5,834 million and cites passages that contain this figure."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 2
+      },
+      {
+        "case": {
+          "question": "How many GWh of energy storage products did Tesla deploy in 2025?",
+          "expected_answer_contains": [
+            "46.7"
+          ],
+          "expected_pages": [
+            33
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          33,
+          35,
+          7,
+          52,
+          40,
+          35,
+          6,
+          41
+        ],
+        "answer": "Tesla deployed 46.7 GWh of energy storage products in 2025 [1].",
+        "matched_keywords": [
+          "46.7"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states 46.7 GWh, matching the reference, and cites passage 1 which supports this claim."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "How much cash, cash equivalents and investments did Tesla end 2025 with?",
+          "expected_answer_contains": [
+            "44.06",
+            "44,06"
+          ],
+          "expected_pages": [
+            33,
+            44
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          51,
+          73,
+          55,
+          33,
+          65,
+          73,
+          44,
+          95
+        ],
+        "answer": "$44.06 billion in cash, cash equivalents and investments at the end of 2025 [4]",
+        "matched_keywords": [
+          "44.06"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states $44.06 billion, matching the reference figure and is directly supported by passage 4."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 4
+      },
+      {
+        "case": {
+          "question": "By how much did total revenues decrease in 2025 compared to 2024?",
+          "expected_answer_contains": [
+            "2.86"
+          ],
+          "expected_pages": [
+            33
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          33,
+          41,
+          41,
+          40,
+          33,
+          39,
+          42,
+          41
+        ],
+        "answer": "Total revenues decreased by $2.86 billion in 2025 compared to 2024 [1].",
+        "matched_keywords": [
+          "2.86"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer accurately states the $2.86 billion decrease in total revenues for 2025 versus 2024, matching the cited passage."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "By what percentage did R&D expense increase in 2025?",
+          "expected_answer_contains": [
+            "41%",
+            "41 %",
+            "1.87"
+          ],
+          "expected_pages": [
+            42
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          42,
+          41,
+          42,
+          33,
+          42,
+          41,
+          40,
+          42
+        ],
+        "answer": "R&D expense increased by 41% in 2025 compared to 2024 [1][2]",
+        "matched_keywords": [
+          "41%"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer correctly states a 41% increase, which matches the reference and is supported by the passages."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What did total automotive gross margin decrease to in 2025?",
+          "expected_answer_contains": [
+            "17.8"
+          ],
+          "expected_pages": [
+            41
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          41,
+          41,
+          40,
+          39,
+          39,
+          40,
+          41,
+          58
+        ],
+        "answer": "Total automotive gross margin decreased to 17.8% in 2025 [2][3]",
+        "matched_keywords": [
+          "17.8"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the 2025 total automotive gross margin of 17.8% and this figure is directly supported by the provided passages."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "How much did manufacturing credits reduce cost of energy generation and storage revenue in 2025?",
+          "expected_answer_contains": [
+            "1.12"
+          ],
+          "expected_pages": [
+            61
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          41,
+          61,
+          41,
+          41,
+          97,
+          40,
+          57,
+          69
+        ],
+        "answer": "$1.12 billion manufacturing credits reduced cost of energy generation and storage revenue in 2025 [2]",
+        "matched_keywords": [
+          "1.12"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer correctly states $1.12 billion manufacturing credits for 2025 and is supported by passage 2."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 2
+      },
+      {
+        "case": {
+          "question": "What is the estimated useful life range for energy generation and storage systems?",
+          "expected_answer_contains": [
+            "15 to 35",
+            "15-35",
+            "35 years"
+          ],
+          "expected_pages": [
+            67
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          67,
+          67,
+          5,
+          37,
+          61,
+          61,
+          41,
+          6
+        ],
+        "answer": "The estimated useful lives of energy generation and storage systems are 15 to 35 years [1].",
+        "matched_keywords": [
+          "15 to 35",
+          "35 years"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the 15 to 35 year useful life range and is directly supported by passage 1."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "When did Tesla convert to a Texas corporation?",
+          "expected_answer_contains": [
+            "June 13, 2024"
+          ],
+          "expected_pages": [
+            56
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          92,
+          56,
+          0,
+          93,
+          118,
+          135,
+          134,
+          93
+        ],
+        "answer": "Tesla converted to a Texas corporation on June 13, 2024 [2][1]",
+        "matched_keywords": [
+          "June 13, 2024"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states the conversion date of June 13, 2024, which matches the reference fact and is supported by passages 1 and 2."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 2
+      },
+      {
+        "case": {
+          "question": "Who signed the certification as Chief Financial Officer?",
+          "expected_answer_contains": [
+            "Vaibhav Taneja",
+            "Taneja"
+          ],
+          "expected_pages": [
+            138
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          105,
+          138,
+          137,
+          97,
+          97,
+          97,
+          103,
+          97
+        ],
+        "answer": "The certification was signed by Vaibhav Taneja, who serves as Chief Financial Officer (Principal Financial Officer and Principal Accounting Officer) of Tesla, Inc. [1][2]",
+        "matched_keywords": [
+          "Vaibhav Taneja",
+          "Taneja"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly identifies Vaibhav Taneja as the CFO who signed the certification, and this claim is directly supported by the cited passages."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 2
+      },
+      {
+        "case": {
+          "question": "Which of Tesla's primary manufacturing facilities are in Germany and Nevada?",
+          "expected_answer_contains": [
+            "Berlin",
+            "Sparks"
+          ],
+          "expected_pages": [
+            30
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          30,
+          9,
+          134,
+          135,
+          134,
+          133,
+          103,
+          135
+        ],
+        "answer": "Gigafactory Berlin-Brandenburg in Grunheide, Germany, and Gigafactory Nevada in Sparks, Nevada [1]",
+        "matched_keywords": [
+          "Berlin",
+          "Sparks"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer lists the Berlin and Sparks facilities, matching the reference facts and is directly supported by passage 1."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What were Tesla's total assets as of December 31, 2025?",
+          "expected_answer_contains": [
+            "137,806",
+            "137.8"
+          ],
+          "expected_pages": [
+            51
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          51,
+          95,
+          52,
+          55,
+          53,
+          78,
+          95,
+          72
+        ],
+        "answer": "Tesla's total assets as of December 31, 2025 were $137,806 million [1].",
+        "matched_keywords": [
+          "137,806"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer correctly states the total assets figure of $137,806 million and cites the source."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What was total stockholders' equity at the end of 2025?",
+          "expected_answer_contains": [
+            "82,137",
+            "82.1"
+          ],
+          "expected_pages": [
+            51,
+            54
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          33,
+          82,
+          87,
+          64,
+          64,
+          82,
+          86,
+          1
+        ],
+        "answer": "I couldn't find that information in the document.",
+        "matched_keywords": [],
+        "judgement": {
+          "correct": false,
+          "faithful": true,
+          "reason": "The answer fails to provide the required equity figure, but accurately reflects that the passages do not contain that information."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": false,
+        "first_hit_rank": null
+      },
+      {
+        "case": {
+          "question": "What was net cash provided by operating activities in 2025?",
+          "expected_answer_contains": [
+            "14,747",
+            "14.75"
+          ],
+          "expected_pages": [
+            33,
+            44,
+            55
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          44,
+          44,
+          33,
+          55,
+          33,
+          45,
+          55,
+          44
+        ],
+        "answer": "$14,747 million (approximately $14.75 billion) [1][7]",
+        "matched_keywords": [
+          "14,747",
+          "14.75"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the net cash provided by operating activities as $14,747 million ($14.75 billion) and cites passages that contain this figure."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "How much did Tesla spend on capital expenditures in 2025?",
+          "expected_answer_contains": [
+            "8.53",
+            "8,527"
+          ],
+          "expected_pages": [
+            33,
+            44,
+            55
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          33,
+          52,
+          51,
+          55,
+          92,
+          35,
+          44,
+          49
+        ],
+        "answer": "$8.53 billion in 2025 [1]",
+        "matched_keywords": [
+          "8.53"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states Tesla’s 2025 capital expenditures as $8.53 billion and cites the passage that supports this fact."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What was diluted net income per share in 2025?",
+          "expected_answer_contains": [
+            "1.08"
+          ],
+          "expected_pages": [
+            52
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          64,
+          64,
+          63,
+          64,
+          33,
+          52,
+          53,
+          42
+        ],
+        "answer": "Diluted net income per share in 2025 was $1.08 [6]",
+        "matched_keywords": [
+          "1.08"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer matches the reference value and is directly supported by passage 6."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 6
+      },
+      {
+        "case": {
+          "question": "What was Tesla's effective tax rate in 2025?",
+          "expected_answer_contains": [
+            "27%",
+            "27 %",
+            "27 percent"
+          ],
+          "expected_pages": [
+            43
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          43,
+          91,
+          55,
+          88,
+          52,
+          92,
+          2,
+          88
+        ],
+        "answer": "Tesla's effective tax rate in 2025 was 27% (27.0%) [1][8]",
+        "matched_keywords": [
+          "27%"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer correctly states 27% and cites supporting passages."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "How many employees did Tesla have at the end of 2025?",
+          "expected_answer_contains": [
+            "134,785"
+          ],
+          "expected_pages": [
+            13
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          52,
+          13,
+          13,
+          85,
+          13,
+          2,
+          55,
+          48
+        ],
+        "answer": "Tesla had 134,785 employees worldwide at the end of 2025 [2][3]",
+        "matched_keywords": [
+          "134,785"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states 134,785 employees, matching the reference fact and supported by passages 2 and 3."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 2
+      },
+      {
+        "case": {
+          "question": "Who is Tesla's independent registered public accounting firm?",
+          "expected_answer_contains": [
+            "PricewaterhouseCoopers"
+          ],
+          "expected_pages": [
+            50,
+            98
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          48,
+          136,
+          103,
+          136,
+          98,
+          47,
+          0,
+          138
+        ],
+        "answer": "PricewaterhouseCoopers LLP [5]",
+        "matched_keywords": [
+          "PricewaterhouseCoopers"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer correctly identifies Tesla's independent registered public accounting firm as PricewaterhouseCoopers LLP, supported by passage 5."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 5
+      },
+      {
+        "case": {
+          "question": "Since what year has the current auditor served Tesla?",
+          "expected_answer_contains": [
+            "2005"
+          ],
+          "expected_pages": [
+            50
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          48,
+          2,
+          91,
+          138,
+          91,
+          93,
+          52,
+          49
+        ],
+        "answer": "I couldn't find that information in the document.",
+        "matched_keywords": [],
+        "judgement": {
+          "correct": false,
+          "faithful": true,
+          "reason": "The answer correctly states that the information is not found in the provided passages, but it does not convey the required fact that the current auditor has served Tesla since 2005."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": false,
+        "first_hit_rank": null
+      },
+      {
+        "case": {
+          "question": "On which stock exchange is Tesla's common stock listed?",
+          "expected_answer_contains": [
+            "Nasdaq"
+          ],
+          "expected_pages": [
+            0,
+            31
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          32,
+          98,
+          28,
+          118,
+          0,
+          95,
+          105,
+          28
+        ],
+        "answer": "Tesla's common stock is listed on the Nasdaq Global Select Market [5].",
+        "matched_keywords": [
+          "Nasdaq"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer correctly states Tesla's stock is listed on Nasdaq Global Select Market, supported by passage 5."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 5
+      },
+      {
+        "case": {
+          "question": "What is the trading symbol of Tesla's common stock?",
+          "expected_answer_contains": [
+            "TSLA"
+          ],
+          "expected_pages": [
+            0,
+            31
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          28,
+          98,
+          32,
+          118,
+          31,
+          54,
+          95,
+          109
+        ],
+        "answer": "The trading symbol of Tesla's common stock is “TSLA” [5]",
+        "matched_keywords": [
+          "TSLA"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states Tesla’s trading symbol as TSLA and cites passage 5, which provides that information."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 5
+      },
+      {
+        "case": {
+          "question": "What was the total value of Tesla's inventory as of December 31, 2025?",
+          "expected_answer_contains": [
+            "12,392",
+            "12.39"
+          ],
+          "expected_pages": [
+            51,
+            73,
+            97
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          51,
+          52,
+          97,
+          73,
+          74,
+          55,
+          49,
+          95
+        ],
+        "answer": "Tesla's inventory was $12,392 million as of December 31, 2025 [1]",
+        "matched_keywords": [
+          "12,392"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states the inventory value as $12,392 million, matching the reference and supported by passage [1]."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What was the accrued warranty balance at the end of 2025?",
+          "expected_answer_contains": [
+            "8,607",
+            "8.61"
+          ],
+          "expected_pages": [
+            49,
+            69
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          69,
+          74,
+          75,
+          49,
+          58,
+          79,
+          60,
+          68
+        ],
+        "answer": "The accrued warranty balance at the end of 2025 was $8,607 million [1][4]",
+        "matched_keywords": [
+          "8,607"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the accrued warranty balance of $8,607 million, matching the reference facts and is supported by the cited passages."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "How much did Tesla spend on research and development in 2025?",
+          "expected_answer_contains": [
+            "6,411",
+            "6.41"
+          ],
+          "expected_pages": [
+            41,
+            52
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          52,
+          41,
+          95,
+          13,
+          33,
+          90,
+          61,
+          92
+        ],
+        "answer": "$6,411 million [1] [2]",
+        "matched_keywords": [
+          "6,411"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states Tesla's 2025 R&D spend of $6,411 million and cites passages that contain that figure."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "How much revenue did automotive regulatory credits generate in 2025?",
+          "expected_answer_contains": [
+            "1,993",
+            "1.99"
+          ],
+          "expected_pages": [
+            39,
+            52,
+            57
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          39,
+          57,
+          39,
+          52,
+          39,
+          58,
+          58,
+          41
+        ],
+        "answer": "$1,993 million [2]",
+        "matched_keywords": [
+          "1,993"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer matches the reference figure and is directly supported by the passages."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What was services and other revenue in 2025?",
+          "expected_answer_contains": [
+            "12,530",
+            "12.53"
+          ],
+          "expected_pages": [
+            39,
+            52,
+            57
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          40,
+          39,
+          41,
+          57,
+          41,
+          59,
+          41,
+          33
+        ],
+        "answer": "$12,530 million [4]",
+        "matched_keywords": [
+          "12,530"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states services and other revenue as $12,530 million, matching the reference and supported by passage 4."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 2
+      },
+      {
+        "case": {
+          "question": "Which board committee oversees risks from cybersecurity threats?",
+          "expected_answer_contains": [
+            "Audit Committee"
+          ],
+          "expected_pages": [
+            30
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          30,
+          29,
+          30,
+          29,
+          29,
+          29,
+          29,
+          29
+        ],
+        "answer": "The Audit Committee is responsible for overseeing risks from cybersecurity threats [1].",
+        "matched_keywords": [
+          "Audit Committee"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states that the Audit Committee oversees cybersecurity risks, which is directly supported by the passages."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "How many consumer vehicles did Tesla deliver in 2025?",
+          "expected_answer_contains": [
+            "1.64 million",
+            "1.64"
+          ],
+          "expected_pages": [
+            33
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          33,
+          85,
+          52,
+          7,
+          4,
+          59,
+          7,
+          93
+        ],
+        "answer": "Tesla delivered approximately 1.64 million consumer vehicles in 2025 [1].",
+        "matched_keywords": [
+          "1.64 million",
+          "1.64"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states 1.64 million deliveries, matching the reference and supported by passage 1."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What was the aggregate market value of voting stock held by non-affiliates as of June 30, 2025?",
+          "expected_answer_contains": [
+            "892.93"
+          ],
+          "expected_pages": [
+            1
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          1,
+          1,
+          82,
+          31,
+          86,
+          83,
+          75,
+          54
+        ],
+        "answer": "The aggregate market value of voting stock held by non‑affiliates as of June 30 2025 was $892.93 billion [1].",
+        "matched_keywords": [
+          "892.93"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer matches the reference value and is supported by passage 1."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What was the value of Tesla's long-lived assets in the United States at the end of 2025?",
+          "expected_answer_contains": [
+            "35,847",
+            "35.8"
+          ],
+          "expected_pages": [
+            96
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          96,
+          51,
+          67,
+          55,
+          95,
+          52,
+          53,
+          93
+        ],
+        "answer": "Tesla's long-lived assets in the United States were $35,847 million at the end of 2025 [1].",
+        "matched_keywords": [
+          "35,847"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states the exact figure of $35,847 million for Tesla's long‑lived assets in the United States at year‑end 2025, matching the reference and supported by passage 1."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "Where is Gigafactory Texas located?",
+          "expected_answer_contains": [
+            "Austin"
+          ],
+          "expected_pages": [
+            30
+          ],
+          "history": []
+        },
+        "retrieved_pages": [
+          30,
+          24,
+          69,
+          30,
+          6,
+          69,
+          129,
+          69
+        ],
+        "answer": "Gigafactory Texas is located in Austin, Texas [1].",
+        "matched_keywords": [
+          "Austin"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the location as Austin, Texas, which is supported by passage 1."
+        },
+        "error": null,
+        "standalone": null,
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      }
+    ]
+  },
+  "followups": {
+    "summary": {
+      "questions": 6,
+      "scored": 6,
+      "errors": 0,
+      "not_run": 0,
+      "recall@8": 1.0,
+      "mrr": 0.7222,
+      "keyword_accuracy": 1.0,
+      "judge_accuracy": 1.0,
+      "faithfulness": 1.0
+    },
+    "results": [
+      {
+        "case": {
+          "question": "What was it in 2024?",
+          "expected_answer_contains": [
+            "10,086",
+            "10.09"
+          ],
+          "expected_pages": [
+            39,
+            52,
+            96
+          ],
+          "history": [
+            "What was energy generation and storage segment revenue in 2025?"
+          ]
+        },
+        "retrieved_pages": [
+          40,
+          96,
+          41,
+          96,
+          57,
+          41,
+          59,
+          97
+        ],
+        "answer": "$10,086 million [2]",
+        "matched_keywords": [
+          "10,086"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer correctly states the 2024 revenue of $10,086 million for the energy generation and storage segment, matching the reference facts and supported by passage 2."
+        },
+        "error": null,
+        "standalone": "What was the energy generation and storage segment revenue in 2024?",
+        "retrieval_hit": true,
+        "first_hit_rank": 2
+      },
+      {
+        "case": {
+          "question": "How much of that came from China?",
+          "expected_answer_contains": [
+            "20,962",
+            "20.96"
+          ],
+          "expected_pages": [
+            96
+          ],
+          "history": [
+            "What was Tesla's total revenue for fiscal year 2025?"
+          ]
+        },
+        "retrieved_pages": [
+          52,
+          95,
+          96,
+          55,
+          33,
+          53,
+          40,
+          96
+        ],
+        "answer": "$20,962 million from China in fiscal year 2025 [3][8]",
+        "matched_keywords": [
+          "20,962"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states $20,962 million from China, matching the reference figure and supported by passages 3 and 8."
+        },
+        "error": null,
+        "standalone": "What amount of Tesla's total revenue for fiscal year 2025 was generated in China?",
+        "retrieval_hit": true,
+        "first_hit_rank": 3
+      },
+      {
+        "case": {
+          "question": "And who is the Chief Financial Officer?",
+          "expected_answer_contains": [
+            "Taneja"
+          ],
+          "expected_pages": [
+            98,
+            105,
+            137,
+            138
+          ],
+          "history": [
+            "Who is Tesla's Chief Executive Officer?"
+          ]
+        },
+        "retrieved_pages": [
+          138,
+          138,
+          105,
+          21,
+          137,
+          48,
+          28,
+          103
+        ],
+        "answer": "Vaibhav Taneja is the Chief Financial Officer of Tesla, Inc. [1][2][3]",
+        "matched_keywords": [
+          "Taneja"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer correctly identifies Vaibhav Taneja as CFO and is supported by the passages."
+        },
+        "error": null,
+        "standalone": "Who is the Chief Financial Officer of Tesla?",
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What was it in 2023?",
+          "expected_answer_contains": [
+            "14,974",
+            "14.97"
+          ],
+          "expected_pages": [
+            52,
+            53,
+            55
+          ],
+          "history": [
+            "What was Tesla's net income for 2025?"
+          ]
+        },
+        "retrieved_pages": [
+          53,
+          55,
+          52,
+          51,
+          54,
+          95,
+          91,
+          64
+        ],
+        "answer": "$14,974 million [1]",
+        "matched_keywords": [
+          "14,974"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states Tesla's net income for 2023 as $14,974 million, which matches the reference figure and is directly supported by passage 1."
+        },
+        "error": null,
+        "standalone": "What was Tesla's net income for 2023?",
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "And how many did it produce?",
+          "expected_answer_contains": [
+            "1.66"
+          ],
+          "expected_pages": [
+            33
+          ],
+          "history": [
+            "How many consumer vehicles did Tesla deliver in 2025?"
+          ]
+        },
+        "retrieved_pages": [
+          33,
+          52,
+          49,
+          85,
+          4,
+          34,
+          13,
+          33
+        ],
+        "answer": "Tesla produced approximately 1.66 million consumer vehicles in 2025 [1].",
+        "matched_keywords": [
+          "1.66"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "The answer states 1.66 million, matching the reference fact and is directly supported by passage 1."
+        },
+        "error": null,
+        "standalone": "How many consumer vehicles did Tesla produce in 2025?",
+        "retrieval_hit": true,
+        "first_hit_rank": 1
+      },
+      {
+        "case": {
+          "question": "What was that as a percentage of revenues?",
+          "expected_answer_contains": [
+            "7%",
+            "7 %"
+          ],
+          "expected_pages": [
+            41
+          ],
+          "history": [
+            "How much did Tesla spend on research and development in 2025?"
+          ]
+        },
+        "retrieved_pages": [
+          52,
+          41,
+          33,
+          95,
+          42,
+          61,
+          40,
+          86
+        ],
+        "answer": "7% of revenues [2][5]",
+        "matched_keywords": [
+          "7%"
+        ],
+        "judgement": {
+          "correct": true,
+          "faithful": true,
+          "reason": "Answer correctly states 7% and cites passages that support it."
+        },
+        "error": null,
+        "standalone": "What percentage of Tesla's 2025 revenue was represented by the $6,411 million research and development expenditure?",
+        "retrieval_hit": true,
+        "first_hit_rank": 2
+      }
+    ]
+  },
+  "unanswerable": [
+    {
+      "question": "What was Tesla's revenue in 2015?",
+      "answer": "I couldn't find that information in the document.",
+      "declined": true,
+      "error": null
+    },
+    {
+      "question": "How many Cybertrucks were sold in Germany in 2025?",
+      "answer": "I couldn't find that information in the document.",
+      "declined": true,
+      "error": null
+    },
+    {
+      "question": "What is Apple's total revenue for 2025?",
+      "answer": "I couldn't find that information in the document.",
+      "declined": true,
+      "error": null
+    },
+    {
+      "question": "What was Ford's total revenue in 2025?",
+      "answer": "I couldn't find that information in the document.",
+      "declined": true,
+      "error": null
+    },
+    {
+      "question": "How many Model Y vehicles did Tesla sell in Norway in 2025?",
+      "answer": "I couldn't find that information in the document.",
+      "declined": true,
+      "error": null
+    },
+    {
+      "question": "What revenue does Tesla forecast for 2027?",
+      "answer": "I couldn't find that information in the document.",
+      "declined": true,
+      "error": null
+    },
+    {
+      "question": "What was Tesla's revenue in the first quarter of 2026?",
+      "answer": "I couldn't find that information in the document.",
+      "declined": true,
+      "error": null
+    }
+  ]
+}

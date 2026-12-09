@@ -236,11 +236,318 @@
       "expected_pages": [
         30
       ]
+    },
+    {
+      "question": "What were Tesla's total assets as of December 31, 2025?",
+      "expected_answer_contains": [
+        "137,806",
+        "137.8"
+      ],
+      "expected_pages": [
+        51
+      ]
+    },
+    {
+      "question": "What was total stockholders' equity at the end of 2025?",
+      "expected_answer_contains": [
+        "82,137",
+        "82.1"
+      ],
+      "expected_pages": [
+        51,
+        54
+      ]
+    },
+    {
+      "question": "What was net cash provided by operating activities in 2025?",
+      "expected_answer_contains": [
+        "14,747",
+        "14.75"
+      ],
+      "expected_pages": [
+        33,
+        44,
+        55
+      ]
+    },
+    {
+      "question": "How much did Tesla spend on capital expenditures in 2025?",
+      "expected_answer_contains": [
+        "8.53",
+        "8,527"
+      ],
+      "expected_pages": [
+        33,
+        44,
+        55
+      ]
+    },
+    {
+      "question": "What was diluted net income per share in 2025?",
+      "expected_answer_contains": [
+        "1.08"
+      ],
+      "expected_pages": [
+        52
+      ]
+    },
+    {
+      "question": "What was Tesla's effective tax rate in 2025?",
+      "expected_answer_contains": [
+        "27%",
+        "27 %",
+        "27 percent"
+      ],
+      "expected_pages": [
+        43
+      ]
+    },
+    {
+      "question": "How many employees did Tesla have at the end of 2025?",
+      "expected_answer_contains": [
+        "134,785"
+      ],
+      "expected_pages": [
+        13
+      ]
+    },
+    {
+      "question": "Who is Tesla's independent registered public accounting firm?",
+      "expected_answer_contains": [
+        "PricewaterhouseCoopers"
+      ],
+      "expected_pages": [
+        50,
+        98
+      ]
+    },
+    {
+      "question": "Since what year has the current auditor served Tesla?",
+      "expected_answer_contains": [
+        "2005"
+      ],
+      "expected_pages": [
+        50
+      ]
+    },
+    {
+      "question": "On which stock exchange is Tesla's common stock listed?",
+      "expected_answer_contains": [
+        "Nasdaq"
+      ],
+      "expected_pages": [
+        0,
+        31
+      ]
+    },
+    {
+      "question": "What is the trading symbol of Tesla's common stock?",
+      "expected_answer_contains": [
+        "TSLA"
+      ],
+      "expected_pages": [
+        0,
+        31
+      ]
+    },
+    {
+      "question": "What was the total value of Tesla's inventory as of December 31, 2025?",
+      "expected_answer_contains": [
+        "12,392",
+        "12.39"
+      ],
+      "expected_pages": [
+        51,
+        73,
+        97
+      ]
+    },
+    {
+      "question": "What was the accrued warranty balance at the end of 2025?",
+      "expected_answer_contains": [
+        "8,607",
+        "8.61"
+      ],
+      "expected_pages": [
+        49,
+        69
+      ]
+    },
+    {
+      "question": "How much did Tesla spend on research and development in 2025?",
+      "expected_answer_contains": [
+        "6,411",
+        "6.41"
+      ],
+      "expected_pages": [
+        41,
+        52
+      ]
+    },
+    {
+      "question": "How much revenue did automotive regulatory credits generate in 2025?",
+      "expected_answer_contains": [
+        "1,993",
+        "1.99"
+      ],
+      "expected_pages": [
+        39,
+        52,
+        57
+      ]
+    },
+    {
+      "question": "What was services and other revenue in 2025?",
+      "expected_answer_contains": [
+        "12,530",
+        "12.53"
+      ],
+      "expected_pages": [
+        39,
+        52,
+        57
+      ]
+    },
+    {
+      "question": "Which board committee oversees risks from cybersecurity threats?",
+      "expected_answer_contains": [
+        "Audit Committee"
+      ],
+      "expected_pages": [
+        30
+      ]
+    },
+    {
+      "question": "How many consumer vehicles did Tesla deliver in 2025?",
+      "expected_answer_contains": [
+        "1.64 million",
+        "1.64"
+      ],
+      "expected_pages": [
+        33
+      ]
+    },
+    {
+      "question": "What was the aggregate market value of voting stock held by non-affiliates as of June 30, 2025?",
+      "expected_answer_contains": [
+        "892.93"
+      ],
+      "expected_pages": [
+        1
+      ]
+    },
+    {
+      "question": "What was the value of Tesla's long-lived assets in the United States at the end of 2025?",
+      "expected_answer_contains": [
+        "35,847",
+        "35.8"
+      ],
+      "expected_pages": [
+        96
+      ]
+    },
+    {
+      "question": "Where is Gigafactory Texas located?",
+      "expected_answer_contains": [
+        "Austin"
+      ],
+      "expected_pages": [
+        30
+      ]
+    }
+  ],
+  "followups": [
+    {
+      "question": "What was it in 2024?",
+      "expected_answer_contains": [
+        "10,086",
+        "10.09"
+      ],
+      "expected_pages": [
+        39,
+        52,
+        96
+      ],
+      "history": [
+        "What was energy generation and storage segment revenue in 2025?"
+      ]
+    },
+    {
+      "question": "How much of that came from China?",
+      "expected_answer_contains": [
+        "20,962",
+        "20.96"
+      ],
+      "expected_pages": [
+        96
+      ],
+      "history": [
+        "What was Tesla's total revenue for fiscal year 2025?"
+      ]
+    },
+    {
+      "question": "And who is the Chief Financial Officer?",
+      "expected_answer_contains": [
+        "Taneja"
+      ],
+      "expected_pages": [
+        98,
+        105,
+        137,
+        138
+      ],
+      "history": [
+        "Who is Tesla's Chief Executive Officer?"
+      ]
+    },
+    {
+      "question": "What was it in 2023?",
+      "expected_answer_contains": [
+        "14,974",
+        "14.97"
+      ],
+      "expected_pages": [
+        52,
+        53,
+        55
+      ],
+      "history": [
+        "What was Tesla's net income for 2025?"
+      ]
+    },
+    {
+      "question": "And how many did it produce?",
+      "expected_answer_contains": [
+        "1.66"
+      ],
+      "expected_pages": [
+        33
+      ],
+      "history": [
+        "How many consumer vehicles did Tesla deliver in 2025?"
+      ]
+    },
+    {
+      "question": "What was that as a percentage of revenues?",
+      "expected_answer_contains": [
+        "7%",
+        "7 %"
+      ],
+      "expected_pages": [
+        41
+      ],
+      "history": [
+        "How much did Tesla spend on research and development in 2025?"
+      ]
     }
   ],
   "unanswerable": [
     "What was Tesla's revenue in 2015?",
     "How many Cybertrucks were sold in Germany in 2025?",
-    "What is Apple's total revenue for 2025?"
+    "What is Apple's total revenue for 2025?",
+    "What was Ford's total revenue in 2025?",
+    "How many Model Y vehicles did Tesla sell in Norway in 2025?",
+    "What revenue does Tesla forecast for 2027?",
+    "What was Tesla's revenue in the first quarter of 2026?"
   ]
 }

@@ -3,6 +3,8 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from langchain_core.documents import Document
+
 from .pipeline import Answer, RAGPipeline, strip_citations
 
 
@@ -10,6 +12,13 @@ from .pipeline import Answer, RAGPipeline, strip_citations
 class Turn:
     question: str
     answer: str  # without [n] markers: they point at passages of an earlier turn
+
+
+@dataclass
+class Retrieved:
+    history: str  # the earlier turns as the answer prompt sees them
+    standalone: str  # the question rewritten to make sense without the history
+    documents: list[Document]
 
 
 class ChatSession:
@@ -33,16 +42,21 @@ class ChatSession:
             f"Previous question: {t.question}\nPrevious answer: {t.answer}\n\n" for t in recent
         )
 
-    def ask(self, question: str, on_token: Callable[[str], None] | None = None) -> Answer:
-        """Answer ``question`` in the context of earlier turns. ``on_token`` receives the
-        answer text as it streams in (see RAGPipeline.generate)."""
+    def retrieve(self, question: str, final_k: int | None = None) -> Retrieved:
+        """Rewrite ``question`` using the earlier turns and retrieve passages for it."""
         history = self._history_text()
         rewrite = self._pipeline.rewriter.rewrite(
             question, history, expand=self._pipeline.config.expand_queries
         )
         documents = self._pipeline.retrieve(
-            rewrite.standalone, expand=False, keyword_query=rewrite.keywords
+            rewrite.standalone, final_k=final_k, expand=False, keyword_query=rewrite.keywords
         )
-        answer = self._pipeline.generate(question, documents, history, on_token)
+        return Retrieved(history, rewrite.standalone, documents)
+
+    def ask(self, question: str, on_token: Callable[[str], None] | None = None) -> Answer:
+        """Answer ``question`` in the context of earlier turns. ``on_token`` receives the
+        answer text as it streams in (see RAGPipeline.generate)."""
+        retrieved = self.retrieve(question)
+        answer = self._pipeline.generate(question, retrieved.documents, retrieved.history, on_token)
         self.turns.append(Turn(question, strip_citations(answer.text)))
         return answer

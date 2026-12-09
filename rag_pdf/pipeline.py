@@ -180,15 +180,19 @@ class RAGPipeline:
             if alt and alt.strip() and alt.strip() != query:
                 queries.append(alt.strip())
 
-            seen: set[int] = set()
-            candidates: list[Document] = []
+            # candidates in first-stage order: reciprocal-rank fusion across the queries
+            fused: dict[int, float] = {}
+            by_id: dict[int, Document] = {}
             for q in queries:
-                for doc in self._retriever.search(q)[: cfg.candidate_k]:
-                    if doc.metadata["chunk_id"] not in seen:
-                        seen.add(doc.metadata["chunk_id"])
-                        candidates.append(doc)
+                for rank, doc in enumerate(self._retriever.search(q)[: cfg.candidate_k]):
+                    chunk_id = doc.metadata["chunk_id"]
+                    by_id[chunk_id] = doc
+                    fused[chunk_id] = fused.get(chunk_id, 0.0) + 1.0 / (cfg.rrf_c + rank + 1)
+            candidates = [by_id[i] for i in sorted(fused, key=lambda i: -fused[i])]
 
-            results = self._reranker.rank(queries, candidates, final_k)
+            results = self._reranker.rank(
+                queries, candidates, final_k, search_weight=cfg.search_rank_weight
+            )
         logger.info(
             "retrieved",
             extra={

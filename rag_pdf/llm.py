@@ -10,10 +10,25 @@ from typing import Any, Protocol, runtime_checkable
 
 from . import prompts
 from .config import Config
-from .errors import ConfigurationError, LLMError
+from .errors import ConfigurationError, LLMError, QuotaExceededError
 from .logging_utils import timed
 
 logger = logging.getLogger(__name__)
+
+# Groq names the exhausted limit: "... on tokens per day (TPD) ..." or "(RPD)"
+_DAILY_LIMIT_RE = re.compile(r"per day|\((?:TPD|RPD)\)", re.I)
+_RETRY_IN_RE = re.compile(r"try again in ([\dhms.]+?)(?:\.\s|\.?$|\s)", re.I)
+
+
+def _is_daily_quota(exc: Exception) -> bool:
+    """A 429 for a per-day limit. Per-minute limits clear by themselves, so the client's
+    retries handle those."""
+    return getattr(exc, "status_code", None) == 429 and bool(_DAILY_LIMIT_RE.search(str(exc)))
+
+
+def _whole_seconds(duration: str) -> str:
+    """'6m37.871999999s' -> '6m37s'."""
+    return re.sub(r"\.\d+s$", "s", duration)
 
 
 class CompletionModel(Protocol):
@@ -73,6 +88,13 @@ class LLMClient:
 
     def _failed(self, exc: Exception) -> LLMError:
         logger.error("llm call failed", extra={"model": self.model_name, "error": repr(exc)})
+        if _is_daily_quota(exc):
+            wait = _RETRY_IN_RE.search(str(exc))
+            return QuotaExceededError(
+                f"The daily usage limit for {self.model_name} is used up"
+                + (f" (Groq says to try again in {_whole_seconds(wait.group(1))})" if wait else "")
+                + ". Try again later, or use another model: limits are per model."
+            )
         return LLMError(
             f"The {self.model_name} request failed after {self._retries} retries: {exc}"
         )

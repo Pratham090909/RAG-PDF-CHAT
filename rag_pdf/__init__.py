@@ -9,13 +9,14 @@ from .errors import (
     EmptyDocumentError,
     IndexNotBuiltError,
     LLMError,
+    QuotaExceededError,
     RAGError,
 )
 from .evaluator import EvalCase, Evaluator
 from .logging_utils import setup_logging
 from .pipeline import Answer, RAGPipeline, Source
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 # A library should not print logs unless the application asks it to (see setup_logging).
 logging.getLogger(__name__).addHandler(logging.NullHandler())
@@ -30,6 +31,7 @@ __all__ = [
     "Evaluator",
     "IndexNotBuiltError",
     "LLMError",
+    "QuotaExceededError",
     "RAGError",
     "RAGPipeline",
     "Source",

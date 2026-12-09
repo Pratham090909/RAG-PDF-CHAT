@@ -93,7 +93,12 @@ class PairScorer(Protocol):
 
 
 class Reranker:
-    """Cross-encoder reranker. With several queries, fuses the rankings (reciprocal rank)."""
+    """Cross-encoder reranker. With several queries, fuses the rankings (reciprocal rank).
+
+    ``search_weight`` also fuses in the order the candidates arrive in (the first-stage
+    search ranking). The small cross-encoder reads prose well but scores rows of numbers
+    poorly, so a table that hybrid search ranks 2nd could otherwise sink out of the top k.
+    """
 
     def __init__(self, model_name: str, fusion_c: int = 10, model: PairScorer | None = None):
         if model is None:
@@ -103,10 +108,17 @@ class Reranker:
         self._model = model
         self._fusion_c = fusion_c
 
-    def rank(self, queries: list[str], candidates: list[Document], top_k: int) -> list[Document]:
+    def rank(
+        self,
+        queries: list[str],
+        candidates: list[Document],
+        top_k: int,
+        search_weight: float = 0.0,
+    ) -> list[Document]:
+        """Best ``top_k`` of ``candidates``, which must be in first-stage search order."""
         if not candidates:
             return []
-        fused = [0.0] * len(candidates)
+        fused = [search_weight / (self._fusion_c + i) for i in range(len(candidates))]
         for query in queries:
             scores = self._model.predict([[query, d.page_content] for d in candidates])
             order = sorted(range(len(candidates)), key=lambda i: -scores[i])

@@ -45,6 +45,7 @@ class Config(BaseSettings):
     # "text": tables only as extracted page text; "both": also append them as markdown
     table_mode: Literal["text", "both"] = "text"
     section_headers: bool = True  # prefix each chunk with its ITEM / Note heading
+    table_captions: bool = True  # and with the caption of the table it starts inside
     chunk_size: int = Field(default=1000, gt=0)
     chunk_overlap: int = Field(default=200, ge=0)
 
@@ -56,6 +57,8 @@ class Config(BaseSettings):
     vector_weight: float = Field(default=0.5, ge=0.0)
     rrf_c: int = Field(default=60, ge=0)  # rank-fusion constant for the hybrid search
     rerank_fusion_c: int = Field(default=10, ge=0)  # rank-fusion constant across rewritten queries
+    # weight of the first-stage search ranking in the final ranking (the reranker's is 1)
+    search_rank_weight: float = Field(default=0.5, ge=0.0)
     expand_queries: bool = True  # rewrite the question into filing-style keywords
 
     # evaluation
