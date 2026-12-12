@@ -1,0 +1,130 @@
+{
+  "_document": {
+    "title": "NIST Special Publication 800-63B: Digital Identity Guidelines, Authentication and Lifecycle Management (June 2017)",
+    "url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63b.pdf",
+    "save_as": "data/nist-sp800-63b.pdf",
+    "note": "A US government work in the public domain. Pages are 0-based PDF page indices. Chosen as a second, non-SEC document: its sections are marked by bold numbered headings, not by SEC wording."
+  },
+  "eval_set": [
+    {
+      "question": "What is the minimum length for a password the user chooses themselves?",
+      "expected_answer_contains": ["8 characters"],
+      "expected_pages": [23]
+    },
+    {
+      "question": "Up to what length should verifiers allow user-chosen passwords to be?",
+      "expected_answer_contains": ["64"],
+      "expected_pages": [23, 63]
+    },
+    {
+      "question": "How long must a memorized secret be when the CSP or verifier generates it randomly?",
+      "expected_answer_contains": ["6 characters"],
+      "expected_pages": [23]
+    },
+    {
+      "question": "May a verifier shorten (truncate) a password before checking it?",
+      "expected_answer_contains": ["truncat"],
+      "expected_pages": [23]
+    },
+    {
+      "question": "Can users store a password hint that people who haven't signed in can see?",
+      "expected_answer_contains": ["hint"],
+      "expected_pages": [24]
+    },
+    {
+      "question": "Should new passwords be compared against passwords leaked in earlier data breaches?",
+      "expected_answer_contains": ["breach"],
+      "expected_pages": [24]
+    },
+    {
+      "question": "Should verifiers require users to change their passwords every few months?",
+      "expected_answer_contains": ["arbitrar"],
+      "expected_pages": [24, 64]
+    },
+    {
+      "question": "Should password fields let users paste their password in?",
+      "expected_answer_contains": ["paste"],
+      "expected_pages": [24, 63, 64]
+    },
+    {
+      "question": "How long must the salt be when stored passwords are hashed?",
+      "expected_answer_contains": ["32 bits"],
+      "expected_pages": [25]
+    },
+    {
+      "question": "How many iterations of the key derivation function are typical for PBKDF2 when storing passwords?",
+      "expected_answer_contains": ["10,000"],
+      "expected_pages": [25]
+    },
+    {
+      "question": "How much entropy must look-up secrets such as printed recovery codes have?",
+      "expected_answer_contains": ["20 bits"],
+      "expected_pages": [26]
+    },
+    {
+      "question": "Can email or VoIP be used as the out-of-band channel for authentication?",
+      "expected_answer_contains": ["email"],
+      "expected_pages": [27]
+    },
+    {
+      "question": "Within how many minutes must out-of-band authentication be completed?",
+      "expected_answer_contains": ["10 minutes"],
+      "expected_pages": [28]
+    },
+    {
+      "question": "What is the status of sending one-time codes by SMS over the public telephone network?",
+      "expected_answer_contains": ["restricted"],
+      "expected_pages": [29]
+    },
+    {
+      "question": "How often must the nonce of a time-based one-time password device change?",
+      "expected_answer_contains": ["2 minutes"],
+      "expected_pages": [30, 31]
+    },
+    {
+      "question": "What is the most consecutive failed sign-in attempts a verifier may allow on one account?",
+      "expected_answer_contains": ["100"],
+      "expected_pages": [35]
+    },
+    {
+      "question": "What false match rate must a biometric system achieve?",
+      "expected_answer_contains": ["1 in 1000"],
+      "expected_pages": [37]
+    },
+    {
+      "question": "How many failed biometric attempts in a row are allowed when there is no presentation attack detection?",
+      "expected_answer_contains": ["5"],
+      "expected_pages": [37]
+    },
+    {
+      "question": "At AAL2, how often must a user be asked to authenticate again during a session?",
+      "expected_answer_contains": ["12 hours"],
+      "expected_pages": [18]
+    },
+    {
+      "question": "After how long without activity must an AAL3 session require reauthentication?",
+      "expected_answer_contains": ["15 minutes"],
+      "expected_pages": [20]
+    },
+    {
+      "question": "What must an organization offer its users if it relies on a restricted authenticator?",
+      "expected_answer_contains": ["alternate"],
+      "expected_pages": [41]
+    },
+    {
+      "question": "How long can a confirmation code sent to a postal address stay valid?",
+      "expected_answer_contains": ["7 days"],
+      "expected_pages": [45]
+    },
+    {
+      "question": "How much entropy must a session secret contain?",
+      "expected_answer_contains": ["64 bits"],
+      "expected_pages": [47]
+    },
+    {
+      "question": "Can a session secret be kept across a restart of the browser or app?",
+      "expected_answer_contains": ["restart"],
+      "expected_pages": [49]
+    }
+  ]
+}

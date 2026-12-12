@@ -78,7 +78,7 @@ class RAGPipeline:
         llm: CompletionModel | None = None,
     ):
         self.config = config or Config()
-        self._loader = PDFLoader(self.config.table_mode)
+        self._loader = PDFLoader(self.config.table_mode, self.config.section_headers)
         self._api_key = api_key
         self._chunker = SectionChunker(self.config)
         if embeddings is None:

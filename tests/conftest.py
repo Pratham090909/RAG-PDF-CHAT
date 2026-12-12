@@ -124,8 +124,18 @@ def make_pipeline(config: Config, pages: list[Document]) -> Callable[..., RAGPip
 
 def build_pdf(path: Path, page_texts: list[str]) -> Path:
     """Write a minimal valid PDF with one line of Helvetica text per page."""
-    n = len(page_texts)
-    font_id, pages_id = 3 + 2 * n, 2
+    return build_styled_pdf(path, [[(text, 12, False)] for text in page_texts])
+
+
+# A line of a styled test page: (text, font size, bold)
+StyledLine = tuple[str, float, bool]
+
+
+def build_styled_pdf(path: Path, pages: list[list[StyledLine]]) -> Path:
+    """Write a minimal valid PDF whose pages hold lines in Helvetica or Helvetica-Bold,
+    each at its own size, one under the other."""
+    n = len(pages)
+    regular_id, bold_id, pages_id = 3 + 2 * n, 4 + 2 * n, 2
     objects: dict[int, bytes] = {
         1: b"<< /Type /Catalog /Pages 2 0 R >>",
         pages_id: (
@@ -133,16 +143,21 @@ def build_pdf(path: Path, page_texts: list[str]) -> Path:
             + " ".join(f"{3 + 2 * i} 0 R" for i in range(n))
             + "] >>"
         ).encode(),
-        font_id: b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        regular_id: b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        bold_id: b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
     }
-    for i, text in enumerate(page_texts):
+    for i, lines in enumerate(pages):
         page_id, content_id = 3 + 2 * i, 4 + 2 * i
-        safe = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-        stream = f"BT /F1 12 Tf 72 720 Td ({safe}) Tj ET".encode()
+        commands, y = [], 720.0
+        for text, size, bold in lines:
+            safe = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+            commands.append(f"BT /F{2 if bold else 1} {size} Tf 72 {y:.1f} Td ({safe}) Tj ET")
+            y -= size * 1.8
+        stream = "\n".join(commands).encode()
         objects[page_id] = (
             f"<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 612 792] "
             f"/Contents {content_id} 0 R "
-            f"/Resources << /Font << /F1 {font_id} 0 R >> >> >>"
+            f"/Resources << /Font << /F1 {regular_id} 0 R /F2 {bold_id} 0 R >> >> >>"
         ).encode()
         objects[content_id] = (
             f"<< /Length {len(stream)} >>\nstream\n".encode() + stream + b"\nendstream"
