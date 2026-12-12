@@ -79,7 +79,7 @@ python -m venv .venv
 .venv\Scripts\activate          # Windows
 # source .venv/bin/activate     # macOS / Linux
 
-pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt -e . --no-deps
 ```
 
@@ -204,6 +204,14 @@ Needs Docker with Compose 2.24 or later, and a machine with at least 2 GB of RAM
 
 Accounts, PDFs and the index cache live on the `rag-data` volume, so they survive rebuilds. Manage accounts with `docker compose exec app rag-pdf users list`, `set-password <name>` and `delete <name>`. Deleting an account also deletes its PDFs; changing a password signs that person out everywhere. Logs are JSON lines on standard output (`docker compose logs -f app`).
 
+To check a deployment end to end, run the smoke test from any machine with Python. It signs in, uploads a small PDF, waits for it to be indexed, opens a chat and signs out. It asks no question, so it uses no Groq quota:
+
+```bash
+docker compose exec app rag-pdf users add smoke          # a test account
+SMOKE_PASSWORD='...' python deploy/smoke_test.py --url https://chat.example.com --username smoke
+docker compose exec app rag-pdf users delete smoke        # removes its test PDF too
+```
+
 ### Public server with HTTPS
 
 [`docker-compose.https.yml`](docker-compose.https.yml) puts [Caddy](https://caddyserver.com) in front of the app. Caddy gets and renews a Let's Encrypt certificate automatically. The override also makes the session cookie HTTPS-only and closes the app's own port.
@@ -264,7 +272,13 @@ ruff check . && ruff format --check .
 mypy
 ```
 
-The tests replace the embedding model, cross-encoder and LLM with small fakes (see [`tests/conftest.py`](tests/conftest.py)), so the suite runs in seconds. [GitHub Actions](.github/workflows/ci.yml) runs lint, type checks and tests on Python 3.12 for every push and pull request.
+The tests replace the embedding model, cross-encoder and LLM with small fakes (see [`tests/conftest.py`](tests/conftest.py)), so the suite runs in seconds. [GitHub Actions](.github/workflows/ci.yml) runs on every push and pull request:
+
+- lint, type checks and tests on Python 3.12;
+- a dependency audit ([pip-audit](https://github.com/pypa/pip-audit)) of every pinned package against known vulnerabilities. Four orjson advisories with no fixed release are ignored, with the reason, in the workflow; any other advisory fails the build;
+- a Docker build, then the [smoke test](deploy/smoke_test.py) against the running container. This checks that the image starts, runs as a non-root user, and indexes a PDF with its bundled models while offline.
+
+[Dependabot](.github/dependabot.yml) opens weekly pull requests for outdated packages, the base image and the Actions, and each one goes through the same checks.
 
 ## Results
 

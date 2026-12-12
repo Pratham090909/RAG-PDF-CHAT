@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,14 +8,14 @@ dynamic = ["version"]
 description = "Question answering over PDFs with hybrid retrieval, reranking and page citations"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-license = { text = "MIT" }
+license = "MIT"
 # Compatible ranges for installing as a library. requirements.txt pins exact versions
 # for a reproducible application install.
 dependencies = [
-    "torch>=2.5,<2.6",
-    "transformers>=4.46,<4.47",
-    "sentence-transformers>=3.4,<3.5",
-    "huggingface_hub<1.0",
+    "torch>=2.15,<3",
+    "transformers>=5.27,<6",
+    "sentence-transformers>=6.3,<7",
+    "huggingface_hub>=2.7,<3",
     "langchain-core>=1.0,<2",
     "langchain-community>=0.4,<0.5",
     "langchain-text-splitters>=1.0,<2",

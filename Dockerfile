@@ -15,12 +15,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# CPU-only torch first: the default wheel bundles ~2 GB of CUDA libraries this image
-# never uses. requirements.txt pins the same version, so pip keeps this build.
-RUN pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+# CPU-only torch first, at the version requirements.txt pins: the default wheel bundles
+# ~2 GB of CUDA libraries this image never uses. The next step then keeps this build.
+RUN pip install "$(grep -E '^torch==' requirements.txt)" \
+        --index-url https://download.pytorch.org/whl/cpu \
+    && pip install -r requirements.txt
 
 COPY pyproject.toml README.md ./
 COPY rag_pdf ./rag_pdf

@@ -16,7 +16,7 @@ from .evaluator import EvalCase, Evaluator
 from .logging_utils import setup_logging
 from .pipeline import Answer, RAGPipeline, Source
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 # A library should not print logs unless the application asks it to (see setup_logging).
 logging.getLogger(__name__).addHandler(logging.NullHandler())
