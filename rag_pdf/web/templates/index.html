@@ -25,6 +25,12 @@
         <p id="upload-status" class="muted small" role="status"></p>
       </section>
 
+      <section id="conversations-panel" class="panel" hidden>
+        <h2>Conversations</h2>
+        <ul id="conversations" class="conv-list" aria-live="polite"></ul>
+        <p id="no-conversations" class="muted small" hidden>Saved after your first question.</p>
+      </section>
+
       {% if user %}
       <footer class="account small">
         <span class="muted">Signed in as <strong id="username">{{ user.username }}</strong></span>

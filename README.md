@@ -28,7 +28,7 @@ Each `[n]` points at the passage the fact came from, and the sources list only t
 - **Evaluation harness**: 45 questions plus 6 multi-turn follow-up conversations and 7 unanswerable questions. It measures retrieval recall and MRR, keyword accuracy, an **LLM judge** for correctness and faithfulness, and abstention, and has a retrieval-only mode that needs no API key. A question whose LLM call fails is reported as an error rather than scored as a wrong answer, a used-up daily quota stops the run cleanly, and `--resume` finishes it later.
 - **Index cache**: the parsed, chunked and embedded document is saved to `.rag_cache/`, keyed by a hash of the PDF and of the indexing settings. Indexing the 10-K drops from 114 s to 0.2 s on later runs. The cache is plain JSON and NumPy files, never pickle, so a tampered cache file cannot run code.
 - **Streaming answers**: the answer is printed as the model writes it. An incremental parser pulls the answer text out of the model's JSON reply, including escapes split across chunks.
-- **Local web app**: `rag-pdf serve` opens a browser chat with PDF upload, streamed answers, clickable citations that show the cited passage, and per-tab conversation memory. By default it runs only on your machine.
+- **Local web app**: `rag-pdf serve` opens a browser chat with PDF upload, streamed answers, clickable citations that show the cited passage, and saved conversations you can reopen later, with their memory for follow-ups. By default it runs only on your machine.
 - **Deployable with user accounts**: `rag-pdf serve --auth`, or the Docker image, adds sign-in. Each person has their own password and sees only their own PDFs and conversations, with per-user limits on uploads and questions to protect the Groq quota. Docker Compose runs it on any server, with an optional Caddy front end for automatic HTTPS.
 - **Timeouts and retries**: each LLM request has a timeout (the client's default is none), and rate limits and server errors are retried with exponential backoff. A question that still fails is reported without ending the chat, and an evaluation run records the error and continues.
 
@@ -63,6 +63,7 @@ flowchart LR
 | `create_app` | `rag_pdf/web/app.py` | Flask app: JSON API, streamed answers, sign-in |
 | `DocumentRegistry` | `rag_pdf/web/documents.py` | uploads, validation and background indexing |
 | `UserStore` | `rag_pdf/web/accounts.py` | accounts in SQLite with scrypt password hashes |
+| `ConversationStore` | `rag_pdf/web/conversations.py` | saved conversations in SQLite, per user |
 | `WebSettings` | `rag_pdf/web/settings.py` | `RAG_WEB_*` settings for the web app and deployment |
 | `setup_logging` | `rag_pdf/logging_utils.py` | text or JSON logs with latency and token counts |
 | `RAGError` and subclasses | `rag_pdf/errors.py` | errors callers can catch |
@@ -111,7 +112,7 @@ The first run on a PDF builds the index (about two minutes for the 139-page 10-K
 rag-pdf serve                    # then open http://127.0.0.1:5000
 ```
 
-Pick a PDF from `data/` or upload one, wait for the **Ready** badge, and ask questions. Answers stream in as the model writes them. Click a citation such as `[2]` or a page chip to read the passage it came from. **New chat** clears the conversation memory. Options: `--data-dir data`, `--port 5000`, `--max-upload-mb 50`, `--model`, `--final-k`, `--log-level INFO`.
+Pick a PDF from `data/` or upload one, wait for the **Ready** badge, and ask questions. Answers stream in as the model writes them. Click a citation such as `[2]` or a page chip to read the passage it came from. Conversations are saved after their first answer and listed under **Conversations** for the selected PDF. Click one to reopen it, with its messages and its memory for follow-ups, or **×** to delete it. **New chat** starts a fresh conversation and keeps the current one in the list. They are stored in `data/conversations.db` (`RAG_WEB_CONVERSATIONS_DB` to change it). Options: `--data-dir data`, `--port 5000`, `--max-upload-mb 50`, `--model`, `--final-k`, `--log-level INFO`.
 
 Without `--auth` the app is meant for your own machine:
 
@@ -202,7 +203,7 @@ Needs Docker with Compose 2.24 or later, and a machine with at least 2 GB of RAM
 
 3. Open http://127.0.0.1:8000. This port listens on the server itself only.
 
-Accounts, PDFs and the index cache live on the `rag-data` volume, so they survive rebuilds. Manage accounts with `docker compose exec app rag-pdf users list`, `set-password <name>` and `delete <name>`. Deleting an account also deletes its PDFs; changing a password signs that person out everywhere. Logs are JSON lines on standard output (`docker compose logs -f app`).
+Accounts, PDFs, saved conversations and the index cache live on the `rag-data` volume, so they survive rebuilds. Manage accounts with `docker compose exec app rag-pdf users list`, `set-password <name>` and `delete <name>`. Deleting an account also deletes its PDFs and conversations; changing a password signs that person out everywhere. Logs are JSON lines on standard output (`docker compose logs -f app`).
 
 To check a deployment end to end, run the smoke test from any machine with Python. It signs in, uploads a small PDF, waits for it to be indexed, opens a chat and signs out. It asks no question, so it uses no Groq quota:
 
@@ -335,7 +336,7 @@ Most of the improvement came from debugging retrieval, not from changing the mod
 - The full evaluation (answers and judge) covers one filing. With 35 held-out questions, one question moves the score by about 3 points. The second document is so far measured on retrieval only.
 - The models still load on every start (about 10 s), even when the index comes from the cache.
 - Cache entries are never deleted automatically; delete `.rag_cache/` to reclaim space.
-- The deployed app runs as one process: conversations and rate limits are kept in memory, so they reset on restart (accounts and PDFs are kept), and it can't be scaled out to several servers as is.
+- The deployed app runs as one process: open document indexes and rate limits are kept in memory, so after a restart each PDF is indexed again (from the cache) and the hourly question count starts over. Accounts, PDFs and saved conversations are kept. It can't be scaled out to several servers as is.
 - Unit tests cover the pipeline's logic with fake models. Answer quality is measured separately by `rag-pdf eval`, which needs the real models and a Groq key.
 
 ## Roadmap

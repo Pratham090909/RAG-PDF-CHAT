@@ -48,21 +48,31 @@ def llm():
 
 
 @pytest.fixture
-def app(config, data_dir, llm):
-    def factory():
-        return RAGPipeline(
-            config.model_copy(update={"expand_queries": False}),
-            embeddings=HashEmbeddings(),
-            reranker=Reranker("unused", model=OverlapScorer()),
-            llm=llm,
-        )
+def make_app(config, data_dir, llm):
+    """A new app on the same data folder: calling it again is a server restart."""
 
-    settings = WebSettings(_env_file=None, data_dir=data_dir, max_upload_mb=1)
-    application = create_app(
-        config, settings, pipeline_factory=factory, executor=ImmediateExecutor()
-    )
-    application.testing = True
-    return application
+    def _make():
+        def factory():
+            return RAGPipeline(
+                config.model_copy(update={"expand_queries": False}),
+                embeddings=HashEmbeddings(),
+                reranker=Reranker("unused", model=OverlapScorer()),
+                llm=llm,
+            )
+
+        settings = WebSettings(_env_file=None, data_dir=data_dir, max_upload_mb=1)
+        application = create_app(
+            config, settings, pipeline_factory=factory, executor=ImmediateExecutor()
+        )
+        application.testing = True
+        return application
+
+    return _make
+
+
+@pytest.fixture
+def app(make_app):
+    return make_app()
 
 
 @pytest.fixture
@@ -295,3 +305,132 @@ def test_old_sessions_are_dropped_beyond_the_cap(client, app):
         post(client, "/api/sessions", json={"document_id": doc_id})
     assert len(app.extensions["rag_pdf"]["sessions"]) == MAX_SESSIONS
     assert post(client, f"/api/sessions/{first}/reset").status_code == 404
+
+
+# ---------------------------------------------------------------- saved conversations
+
+
+def saved(client, doc_id: str | None = None) -> list[dict]:
+    query = f"?document_id={doc_id}" if doc_id else ""
+    return client.get(f"/api/conversations{query}").get_json()["conversations"]
+
+
+def ask_and_wait(client, session: str, question: str) -> None:
+    response = post(client, f"/api/sessions/{session}/ask", json={"question": question})
+    assert events(response)[-1][0] == "done"
+
+
+def test_answered_questions_are_saved(client):
+    session = new_session(client)
+    assert saved(client) == []  # opening a document saves nothing
+    ask_and_wait(client, session, "total revenues")
+    ask_and_wait(client, session, "and the year before?")
+    [conversation] = saved(client)
+    assert (conversation["id"], conversation["title"], conversation["messages"]) == (
+        session,
+        "total revenues",
+        2,
+    )
+
+
+def test_failed_questions_are_not_saved(client, llm):
+    session = new_session(client)
+    llm.complete = lambda prompt: (_ for _ in ()).throw(LLMError("rate limited"))
+    post(client, f"/api/sessions/{session}/ask", json={"question": "q"}).get_data()
+    assert saved(client) == []
+
+
+def test_conversations_are_listed_per_document(client, tmp_path, data_dir):
+    first = new_session(client)
+    ask_and_wait(client, first, "total revenues")
+    build_pdf(data_dir / "other.pdf", ["Another document"])
+    other = next(
+        d for d in client.get("/api/documents").get_json()["documents"] if d["name"] == "other.pdf"
+    )
+    report = next(
+        d for d in client.get("/api/documents").get_json()["documents"] if d["name"] == "report.pdf"
+    )
+    assert saved(client, other["id"]) == []
+    assert len(saved(client, report["id"])) == 1
+
+
+def test_reopening_restores_messages_and_memory(client, llm):
+    session = new_session(client)
+    ask_and_wait(client, session, "total revenues")
+    doc_id = saved(client)[0]["document_id"]
+
+    post(client, "/api/sessions", json={"document_id": doc_id})  # a new chat meanwhile
+    reply = post(client, "/api/sessions", json={"document_id": doc_id, "conversation_id": session})
+    assert reply.status_code == 201
+    body = reply.get_json()
+    assert body["session_id"] == session
+    [message] = body["messages"]
+    assert message["question"] == "total revenues"
+    assert message["answer"]["text"] == "The answer is 42 [1]."
+    assert message["answer"]["sources"][0]["page"] == 2
+
+    ask_and_wait(client, session, "and the year before?")
+    assert "total revenues" in llm.prompts[-1]  # the restored memory reached the prompt
+    assert saved(client)[0]["messages"] == 2
+
+
+def test_conversations_survive_a_restart(make_app, client):
+    session = new_session(client)
+    ask_and_wait(client, session, "total revenues")
+
+    restarted = make_app().test_client()
+    doc = ready_document(restarted)  # indexes have to be rebuilt (or loaded from cache)
+    [conversation] = saved(restarted)
+    assert conversation["id"] == session
+    reply = post(
+        restarted, "/api/sessions", json={"document_id": doc["id"], "conversation_id": session}
+    )
+    assert [m["question"] for m in reply.get_json()["messages"]] == ["total revenues"]
+
+
+def test_asking_in_a_saved_conversation_after_a_restart_reopens_it(make_app, client, llm):
+    session = new_session(client)
+    ask_and_wait(client, session, "total revenues")
+    restarted = make_app().test_client()
+    ready_document(restarted)
+    ask_and_wait(restarted, session, "and the year before?")  # no POST /api/sessions first
+    assert "total revenues" in llm.prompts[-1]
+
+
+def test_reopening_needs_a_matching_document(client, data_dir):
+    session = new_session(client)
+    ask_and_wait(client, session, "total revenues")
+    build_pdf(data_dir / "other.pdf", ["Another document"])
+    other = next(
+        d for d in client.get("/api/documents").get_json()["documents"] if d["name"] == "other.pdf"
+    )
+    post(client, f"/api/documents/{other['id']}/index")
+    for body in (
+        {"document_id": other["id"], "conversation_id": session},
+        {"document_id": other["id"], "conversation_id": "no-such-id"},
+    ):
+        assert post(client, "/api/sessions", json=body).status_code == 404
+
+
+def test_delete_a_saved_conversation(client):
+    session = new_session(client)
+    ask_and_wait(client, session, "total revenues")
+    assert post(client, f"/api/conversations/{session}/delete").status_code == 200
+    assert saved(client) == []
+    reply = post(client, f"/api/sessions/{session}/ask", json={"question": "still there?"})
+    assert reply.status_code == 404  # closed as well
+    assert post(client, f"/api/conversations/{session}/delete").status_code == 404
+
+
+def test_delete_needs_the_csrf_header(client):
+    session = new_session(client)
+    ask_and_wait(client, session, "total revenues")
+    assert client.post(f"/api/conversations/{session}/delete").status_code == 403
+    assert len(saved(client)) == 1
+
+
+def test_reset_deletes_the_saved_conversation(client):
+    session = new_session(client)
+    ask_and_wait(client, session, "total revenues")
+    assert post(client, f"/api/sessions/{session}/reset").status_code == 200
+    assert saved(client) == []

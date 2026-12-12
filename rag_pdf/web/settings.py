@@ -27,6 +27,8 @@ class WebSettings(BaseSettings):
     # accounts: off for the single-user local app, on for a deployment
     auth: bool = False
     users_db: Path = Path("data/users.db")
+    # saved chats, in both modes; default: conversations.db in data_dir
+    conversations_db: Path | None = None
     secret_key: SecretStr | None = None  # signs the session cookie
     session_days: int = Field(default=7, gt=0)
     secure_cookies: bool = False  # send the session cookie over HTTPS only
@@ -47,6 +49,10 @@ class WebSettings(BaseSettings):
                     f"characters when accounts are on. Generate one with: {GENERATE_SECRET}"
                 )
         return self
+
+    @property
+    def conversations_path(self) -> Path:
+        return self.conversations_db or self.data_dir / "conversations.db"
 
     def user_dir(self, user_id: int) -> Path:
         return self.data_dir / "users" / str(user_id)

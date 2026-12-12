@@ -13,6 +13,9 @@ const el = {
   noDocuments: $("no-documents"),
   upload: $("upload"),
   uploadStatus: $("upload-status"),
+  conversationsPanel: $("conversations-panel"),
+  conversations: $("conversations"),
+  noConversations: $("no-conversations"),
   docTitle: $("doc-title"),
   docStatus: $("doc-status"),
   newChat: $("new-chat"),
@@ -31,6 +34,7 @@ const el = {
 
 const state = {
   documents: [],
+  conversations: [],
   selectedId: null,
   sessionId: null,
   busy: false,
@@ -131,6 +135,8 @@ async function selectDocument(id) {
   if (state.busy) return;
   state.selectedId = id;
   state.sessionId = null;
+  state.conversations = [];
+  renderConversations();
   clearMessages();
   closeSource();
   setChatEnabled(false);
@@ -193,14 +199,96 @@ async function uploadFile(file) {
 
 // ------------------------------------------------------------------ conversation
 
-async function startSession() {
+// A new conversation, or with conversationId a saved one, reopened with its messages.
+async function startSession(conversationId = null) {
   const doc = currentDocument();
   if (!doc || doc.status !== "ready") return;
-  const data = await (await postJSON("/api/sessions", { document_id: doc.id })).json();
+  const body = { document_id: doc.id };
+  if (conversationId) body.conversation_id = conversationId;
+  const data = await (await postJSON("/api/sessions", body)).json();
   state.sessionId = data.session_id;
   updateDocument(data.document);
+  clearMessages();
+  closeSource();
+  for (const message of data.messages) {
+    addMessage("user").body.textContent = message.question;
+    renderAnswer(addMessage("assistant"), message.answer);
+  }
+  scrollToBottom();
   setChatEnabled(true);
   el.question.focus();
+  await loadConversations();
+}
+
+// ------------------------------------------------------------------ saved conversations
+
+async function loadConversations() {
+  const doc = currentDocument();
+  if (!doc) return;
+  const query = new URLSearchParams({ document_id: doc.id });
+  const data = await (await api(`/api/conversations?${query}`)).json();
+  if (state.selectedId !== doc.id) return; // another document was picked meanwhile
+  state.conversations = data.conversations;
+  renderConversations();
+}
+
+const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+function renderConversations() {
+  el.conversations.replaceChildren();
+  el.conversationsPanel.hidden = !state.selectedId;
+  el.noConversations.hidden = state.conversations.length > 0;
+  for (const conversation of state.conversations) {
+    const item = document.createElement("li");
+    item.className = "conv" + (conversation.id === state.sessionId ? " selected" : "");
+
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "conv-open";
+    open.setAttribute("aria-current", String(conversation.id === state.sessionId));
+    const title = document.createElement("span");
+    title.className = "conv-title";
+    title.textContent = conversation.title;
+    const when = document.createElement("span");
+    when.className = "muted small";
+    const count = conversation.messages === 1 ? "1 question" : `${conversation.messages} questions`;
+    when.textContent = `${WHEN.format(new Date(conversation.updated * 1000))} · ${count}`;
+    open.append(title, when);
+    open.addEventListener("click", () => openConversation(conversation.id));
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "icon-button conv-delete";
+    remove.textContent = "×";
+    remove.title = "Delete conversation";
+    remove.setAttribute("aria-label", `Delete conversation: ${conversation.title}`);
+    remove.addEventListener("click", () => deleteConversation(conversation));
+
+    item.append(open, remove);
+    el.conversations.append(item);
+  }
+}
+
+async function openConversation(id) {
+  if (state.busy || id === state.sessionId) return;
+  try {
+    await startSession(id);
+  } catch (error) {
+    el.docStatus.textContent = error.message;
+    await loadConversations();
+  }
+}
+
+async function deleteConversation(conversation) {
+  if (state.busy) return;
+  if (!window.confirm(`Delete "${conversation.title}"? This can't be undone.`)) return;
+  try {
+    await postJSON(`/api/conversations/${conversation.id}/delete`);
+  } catch (error) {
+    el.docStatus.textContent = error.message;
+  }
+  if (conversation.id === state.sessionId) await startSession();
+  else await loadConversations();
 }
 
 function setChatEnabled(enabled) {
@@ -261,6 +349,7 @@ async function ask(question) {
     el.question.focus();
     scrollToBottom();
   }
+  loadConversations().catch(() => {}); // the answer is saved: show it in the list
 }
 
 // Server-Sent Events over a POST response: "event: name\ndata: {json}\n\n" blocks.
@@ -379,16 +468,14 @@ function autoSize() {
 }
 el.question.addEventListener("input", autoSize);
 
+// New chat: a fresh conversation; the current one stays in the saved list.
 el.newChat.addEventListener("click", async () => {
   if (!state.sessionId || state.busy) return;
   try {
-    await postJSON(`/api/sessions/${state.sessionId}/reset`);
-  } catch (_) {
-    await startSession(); // the server forgot the session: start a fresh one
+    await startSession();
+  } catch (error) {
+    el.docStatus.textContent = error.message;
   }
-  clearMessages();
-  closeSource();
-  el.question.focus();
 });
 
 el.upload.addEventListener("change", () => uploadFile(el.upload.files[0]));

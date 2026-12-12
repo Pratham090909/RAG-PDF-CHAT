@@ -42,6 +42,7 @@ USER app
 ENV RAG_WEB_AUTH=true \
     RAG_WEB_DATA_DIR=/data/documents \
     RAG_WEB_USERS_DB=/data/users.db \
+    RAG_WEB_CONVERSATIONS_DB=/data/conversations.db \
     RAG_CACHE_DIR=/data/index-cache \
     RAG_LOG_LEVEL=INFO \
     RAG_LOG_FORMAT=json

@@ -162,6 +162,10 @@ def build_parser() -> argparse.ArgumentParser:
     usr.add_argument("--users-db", help="account database (default: RAG_WEB_USERS_DB)")
     usr.add_argument("--data-dir", help="folder with the users' PDFs (default: RAG_WEB_DATA_DIR)")
     usr.add_argument(
+        "--conversations-db",
+        help="saved conversations (default: RAG_WEB_CONVERSATIONS_DB, else in --data-dir)",
+    )
+    usr.add_argument(
         "--password-stdin",
         action="store_true",
         help="read the password from standard input instead of prompting (for scripts)",
@@ -386,9 +390,15 @@ def run_users(args: argparse.Namespace) -> None:
     import shutil
 
     from .web.accounts import AccountError, UserStore
+    from .web.conversations import ConversationStore
 
     # accounts are managed whether or not the server has sign-in turned on right now
-    settings = web_settings(users_db=args.users_db, data_dir=args.data_dir, auth=False)
+    settings = web_settings(
+        users_db=args.users_db,
+        data_dir=args.data_dir,
+        conversations_db=args.conversations_db,
+        auth=False,
+    )
     store = UserStore(settings.users_db)
     if args.action == "list":
         accounts = store.list()
@@ -410,7 +420,9 @@ def run_users(args: argparse.Namespace) -> None:
             user = store.delete(args.username)
             folder = settings.user_dir(user.id)
             shutil.rmtree(folder, ignore_errors=True)
-            print(f"Deleted {user.username} and their documents ({folder}).")
+            if settings.conversations_path.exists():
+                ConversationStore(settings.conversations_path).delete_owner(user.id)
+            print(f"Deleted {user.username}, their documents ({folder}) and conversations.")
     except AccountError as exc:
         raise ConfigurationError(str(exc)) from None
 
