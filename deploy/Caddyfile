@@ -1,0 +1,12 @@
+# HTTPS in front of the app. Caddy gets and renews the certificate for $DOMAIN.
+{$DOMAIN} {
+	encode zstd gzip
+	# Server-Sent Events: pass each answer token through as soon as it arrives
+	reverse_proxy app:8000 {
+		flush_interval -1
+	}
+	# matches RAG_WEB_MAX_UPLOAD_MB (default 50), plus room for the form fields
+	request_body {
+		max_size 55MB
+	}
+}

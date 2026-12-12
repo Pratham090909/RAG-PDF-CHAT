@@ -44,6 +44,11 @@ async function api(path, options = {}) {
     ...options,
     headers: { ...HEADERS, ...(options.headers || {}) },
   });
+  if (response.status === 401) {
+    // signed out (session expired, password changed): back to the sign-in page
+    window.location.assign("/login");
+    throw new Error("Please sign in.");
+  }
   if (!response.ok) {
     let message = `${response.status} ${response.statusText}`;
     try {
@@ -387,6 +392,17 @@ el.newChat.addEventListener("click", async () => {
 });
 
 el.upload.addEventListener("change", () => uploadFile(el.upload.files[0]));
+
+const logoutButton = $("logout"); // only on the page when accounts are on
+if (logoutButton) {
+  logoutButton.addEventListener("click", async () => {
+    try {
+      await postJSON("/logout");
+    } finally {
+      window.location.assign("/login");
+    }
+  });
+}
 el.closeSource.addEventListener("click", closeSource);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeSource();
