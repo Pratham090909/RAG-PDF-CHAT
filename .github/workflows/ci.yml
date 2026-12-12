@@ -35,10 +35,71 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
       - name: Install CPU-only torch (avoids a 2 GB CUDA download)
-        run: pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+        # the version pinned in requirements.txt, from PyTorch's CPU index
+        run: pip install "$(grep -E '^torch==' requirements.txt)" --index-url https://download.pytorch.org/whl/cpu
       - name: Install project
         run: pip install -r requirements.txt -r requirements-dev.txt -e . --no-deps
       - name: Type check
         run: mypy
       - name: Tests
         run: pytest --cov --cov-report=term
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pip-audit==2.10.1
+      - name: Check pinned dependencies for known vulnerabilities
+        # Ignored, with no fixed release yet: four orjson advisories. orjson is installed
+        # only because langsmith (a LangChain dependency) needs it; this app never passes
+        # it uploaded or user input (Flask parses requests with the standard json module).
+        # Drop these once orjson ships a fix. Any other advisory fails the build.
+        run: >
+          pip-audit -r requirements.txt --no-deps --progress-spinner off
+          --ignore-vuln PYSEC-2026-4403
+          --ignore-vuln PYSEC-2026-4404
+          --ignore-vuln PYSEC-2026-4405
+          --ignore-vuln PYSEC-2026-4406
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: rag-pdf-chat:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Start a container
+        # no Groq key: the smoke test indexes a PDF and opens a chat but asks nothing
+        run: >
+          docker run -d --name app -p 8000:8000
+          -e RAG_WEB_SECRET_KEY="$(openssl rand -hex 32)"
+          rag-pdf-chat:ci
+      - name: Runs as an unprivileged user
+        run: test "$(docker exec app id -u)" = 10001
+      - name: Smoke test (sign in, upload, index offline, open a chat, sign out)
+        env:
+          SMOKE_PASSWORD: ci-smoke-test-password
+        run: |
+          echo "$SMOKE_PASSWORD" | docker exec -i app rag-pdf users add smoke --password-stdin
+          python3 deploy/smoke_test.py --url http://127.0.0.1:8000 --username smoke --timeout 300
+      - name: Healthcheck reports healthy
+        run: |
+          for i in $(seq 30); do
+            state=$(docker inspect --format '{{.State.Health.Status}}' app)
+            [ "$state" = healthy ] && exit 0
+            sleep 5
+          done
+          echo "health status: $state"; exit 1
+      - name: Container logs
+        if: always()
+        run: docker logs app
