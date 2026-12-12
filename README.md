@@ -19,6 +19,7 @@ Each `[n]` points at the passage the fact came from, and the sources list only t
 - **Table-aware PDF parsing**: tables are kept as laid out in the page text, where each figure stays on the line with its row label and below its year headers. Appending pdfplumber's markdown version as well (`--table-mode both`) is optional: it duplicates every table and loses the column headers on this filing.
 - **Section-based chunking**: pages are split at `ITEM n.` headings before size-based chunking, so short sections like "Item 4. Mine Safety Disclosures" get their own chunk.
 - **Contextual section headers**: every chunk is prefixed with the ITEM or Note heading it falls under (`[Note 16 – Segment Reporting and Information about Geographic Areas]`), carried across page breaks, so a table cut from the middle of a note still says what it is about.
+- **Section headings for any PDF**: in documents that aren't SEC filings, headings are found from the layout: lines set in bold or larger than the body text that read like titles. Table cells, contents-page entries and running headers are left out. Numbered headings are labelled with their parent (`[5.1.1 Memorized Secrets > 5.1.1.2 Memorized Secret Verifiers]`). SEC filings keep their wording-based headings, because their bold text is mostly table labels.
 - **Table captions carried into chunks**: a chunk that starts partway through a table also gets the sentence that introduced it ("The following table presents revenues by geographic area ... (in millions):"), so rows like "United States $ 47,627" are never separated from what they measure. Financial statement titles ("Consolidated Balance Sheets (in millions)") are carried the same way.
 - **Grounded citations**: passages are numbered, the model cites the ones it used inline (`[2]`), and only those passages' pages are shown as sources.
 - **Structured answers**: the model replies in JSON with an explicit `found` flag, so "not in the document" is detected reliably instead of by matching a sentence.
@@ -50,6 +51,7 @@ flowchart LR
 | `Config` | `rag_pdf/config.py` | every setting in one place |
 | `PDFLoader` | `rag_pdf/loader.py` | pages and tables into documents |
 | `SectionChunker` | `rag_pdf/chunker.py` | split at ITEM headings, then by size |
+| `find_headings` | `rag_pdf/headings.py` | section headings from the layout, for any PDF |
 | `Tokenizer`, `HybridRetriever`, `Reranker` | `rag_pdf/retriever.py` | hybrid search and reranking |
 | `LLMClient`, `QueryRewriter` | `rag_pdf/llm.py` | Groq calls and question rewriting |
 | `RAGPipeline` | `rag_pdf/pipeline.py` | index, retrieve, generate |
@@ -282,6 +284,24 @@ Questions and expected answers are in [`eval_data.json`](eval_data.json). Latest
 
 Read these numbers with care. The 21 newest held-out questions were written after the table-caption change, but the weight that fuses the search ranking into reranking was chosen by looking at all 45 single questions, so the held-out set is not fully unseen for that one setting. One held-out question moves the score by about 3 points. Two page labels were corrected after this run: the trading symbol and stock exchange also appear on page 32, where the model found them, so the run was rescored from its saved retrieved pages without new LLM calls.
 
+### A second document
+
+To check that the pipeline isn't tuned to one filing, [`eval_data_nist.json`](eval_data_nist.json) has 24 questions on a very different PDF: [NIST SP 800-63B](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63b.pdf), the US digital identity guidelines (80 pages, public domain). Its sections are numbered bold headings, not SEC wording, and the questions use everyday words ("password") where the document uses its own terms ("memorized secret").
+
+Retrieval only, no query rewriting (`--retrieval-only --no-expand`, no API key needed):
+
+| Chunking | Recall@8 | MRR |
+|---|---|---|
+| Size-based only (before layout headings) | 95.8% (23/24) | 0.795 |
+| With layout headings | 100% (24/24) | 0.790 |
+
+The headings found the one passage that was missed before ("What is the minimum length for a password the user chooses themselves?"), and otherwise left the ranking about where it was. The bigger gain is in what the model reads: each passage now says which section it comes from. On the 10-K, the 669 chunks are identical to before, so the results above still apply.
+
+```bash
+curl -o data/nist-sp800-63b.pdf https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63b.pdf
+rag-pdf eval data/nist-sp800-63b.pdf --data eval_data_nist.json --retrieval-only --no-expand
+```
+
 ## What I learned
 
 Most of the improvement came from debugging retrieval, not from changing the model:
@@ -297,8 +317,8 @@ Most of the improvement came from debugging retrieval, not from changing the mod
 ## Limitations
 
 - Scanned PDFs are not supported (no OCR).
-- Section splitting targets SEC-style `ITEM n.` headings. On other documents it does nothing, and chunking falls back to size-based splitting.
-- The evaluation covers one filing. With 35 held-out questions, one question moves the score by about 3 points.
+- Headings from the layout need a PDF that sets them in bold or a larger font. A document whose headings look like body text gets no section labels. Outside SEC filings, chunks are split by size, not at headings.
+- The full evaluation (answers and judge) covers one filing. With 35 held-out questions, one question moves the score by about 3 points. The second document is so far measured on retrieval only.
 - The models still load on every start (about 10 s), even when the index comes from the cache.
 - Cache entries are never deleted automatically; delete `.rag_cache/` to reclaim space.
 - The deployed app runs as one process: conversations and rate limits are kept in memory, so they reset on restart (accounts and PDFs are kept), and it can't be scaled out to several servers as is.
@@ -307,8 +327,7 @@ Most of the improvement came from debugging retrieval, not from changing the mod
 ## Roadmap
 
 - Shared state for more than one server process (sessions in Redis, accounts in Postgres)
-- Generic heading detection for non-SEC documents
-- Evaluation on other filings and non-SEC documents
+- Full answer and judge evaluation on the second document, and on more document types
 
 ## Tech stack
 

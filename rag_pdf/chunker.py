@@ -5,6 +5,12 @@ With ``section_headers`` on, every chunk is prefixed with the heading it falls u
 the middle of a section then still says what it is about, which helps both keyword
 search and the reranker.
 
+Headings come from one of two sources. An SEC filing is recognised by its wording
+("ITEM 7.", "Note 16 – ..."), which is reliable there; its bold text is mostly table
+labels ("Revenues", "Total assets"), so layout is not used. Any other PDF uses the
+headings the loader found from its layout: bold or larger lines that read like titles
+(see ``headings.py``).
+
 With ``table_captions`` on, a chunk that starts inside a table also gets the sentence
 that introduced the table ("The following table presents revenues by geographic area
 ... (in millions):"). Otherwise a chunk holding only the rows "United States $ 47,627"
@@ -26,7 +32,10 @@ MAX_CAPTION_LEN = 300
 # about one page, the length of a financial statement.
 CAPTION_REACH = 4000
 # Bump when chunking output changes, so indexes cached by older code are rebuilt.
-CHUNKER_VERSION = 3
+CHUNKER_VERSION = 4
+# A document with at least this many "ITEM n." / "Note n –" headings is treated as an SEC
+# filing, and its headings come from that wording instead of the layout.
+SEC_MIN_HEADINGS = 3
 
 # A line that introduces a table: "... consisted of the following (in millions):"
 _CAPTION_LINE_RE = re.compile(
@@ -89,16 +98,17 @@ class SectionChunker:
     def chunk(self, pages: list[Document]) -> list[Document]:
         chunks: list[Document] = []
         heading: str | None = None  # carried from page to page
+        sec_style = self.is_sec_style(pages)
+        outline = _Outline()
         for page in pages:
+            layout = [] if sec_style else page.metadata.get("headings", [])
             for part in self.ITEM_RE.split(page.page_content):
                 part = part.strip()
                 if not part:
                     continue
-                marks = [
-                    (m.start(), m.group(0).strip())
-                    for m in self.HEADING_RE.finditer(part)
-                    if len(m.group(0).strip()) <= MAX_HEADING_LEN
-                ]
+                marks = self._marks(part, layout)
+                if not sec_style:
+                    marks = [(pos, outline.label(text)) for pos, text in marks]
                 captions = find_captions(part) if self._captions else []
                 cursor = 0
                 for piece in self._splitter.split_text(part):
@@ -115,10 +125,28 @@ class SectionChunker:
             chunk.metadata["chunk_id"] = chunk_id
         return chunks
 
+    @classmethod
+    def is_sec_style(cls, pages: list[Document]) -> bool:
+        found = sum(len(cls.HEADING_RE.findall(page.page_content)) for page in pages)
+        return found >= SEC_MIN_HEADINGS
+
+    def _marks(self, part: str, layout: list[str]) -> list[tuple[int, str]]:
+        """(position, heading) of each section heading in ``part``, in order."""
+        marks = {
+            (m.start(), m.group(0).strip())
+            for m in self.HEADING_RE.finditer(part)
+            if len(m.group(0).strip()) <= MAX_HEADING_LEN
+        }
+        for text in layout:
+            # the heading as a whole line of the page text
+            for m in re.finditer(rf"^[ \t]*{re.escape(text)}[ \t]*$", part, re.M):
+                marks.add((m.start(), text))
+        return sorted(marks)
+
     def _make_chunk(
         self, text: str, section: str | None, caption: str | None, page_meta: dict
     ) -> Document:
-        metadata = dict(page_meta)
+        metadata = {k: v for k, v in page_meta.items() if k != "headings"}
         parts = []
         if self._headers and section and not text.startswith(section):
             metadata["section"] = section
@@ -129,6 +157,33 @@ class SectionChunker:
         if parts:
             text = f"{HEADER_PREFIX}{HEADER_SEPARATOR.join(parts)}]\n{text}"
         return Document(page_content=text, metadata=metadata)
+
+
+_NUMBER_RE = re.compile(r"^(\d+(?:\.\d+)*)\.?\s")
+
+
+class _Outline:
+    """Labels a numbered heading with the headings it falls under, as the document goes:
+    "5.1.1.2 Memorized Secret Verifiers" becomes
+    "5.1.1 Memorized Secrets > 5.1.1.2 Memorized Secret Verifiers". Its parent often
+    names the topic ("Memorized Secrets") that the subsection's own title leaves out."""
+
+    MAX_DEPTH = 2  # the heading and its parent: deeper paths make long, noisy labels
+
+    def __init__(self) -> None:
+        self._open: list[tuple[tuple[str, ...], str]] = []  # (number, heading), outermost first
+
+    def label(self, heading: str) -> str:
+        m = _NUMBER_RE.match(heading)
+        if not m:
+            return heading  # unnumbered: on its own
+        number = tuple(m.group(1).split("."))
+        while self._open and number[: len(self._open[-1][0])] != self._open[-1][0]:
+            self._open.pop()  # close sections this heading isn't inside
+        if self._open and self._open[-1][0] == number:
+            self._open.pop()  # the same heading again (e.g. repeated on the next page)
+        self._open.append((number, heading))
+        return " > ".join(text for _, text in self._open[-self.MAX_DEPTH :])
 
 
 def _caption_for(
