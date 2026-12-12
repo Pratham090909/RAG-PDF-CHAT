@@ -1,8 +1,10 @@
-"""Flask app: a local web UI and a small JSON API around RAGPipeline.
+"""Flask app: the web UI and a small JSON API around RAGPipeline.
 
     GET  /                                  the chat page
+    GET  /login, POST /login                sign in (accounts only)
+    POST /logout                            sign out (accounts only)
     GET  /api/health                        liveness and version
-    GET  /api/documents                     PDFs in the data folder and their status
+    GET  /api/documents                     the user's PDFs and their status
     POST /api/documents                     upload a PDF (multipart field "file")
     GET  /api/documents/<id>                one document's status
     POST /api/documents/<id>/index          start indexing (runs in the background)
@@ -11,25 +13,48 @@
                                             Server-Sent Events: token*, then done | error
     POST /api/sessions/<id>/reset           clear the conversation memory
 
-Meant to run on 127.0.0.1. Every POST must carry ``X-Requested-With: rag-pdf``: a
-browser only lets a page add that header to requests to its own origin, so another
-website cannot drive this API through the user's browser.
+Two modes (see WebSettings):
+
+- local (default): one user on 127.0.0.1, no login, PDFs straight from the data folder;
+- accounts (``auth``): every page and API call needs a signed-in user, and each user has
+  their own folder of PDFs and their own conversations. Another user's document or
+  conversation id answers 404, as if it did not exist.
+
+Every API POST must carry ``X-Requested-With: rag-pdf``: a browser only lets a page add
+that header to requests to its own origin, so another website cannot drive this API
+through the user's browser. The login form, a plain form POST, carries a CSRF token.
 """
 
+import hmac
 import json
 import logging
 import queue
+import secrets
 import threading
 import uuid
 from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from concurrent.futures import Executor, ThreadPoolExecutor
 from dataclasses import dataclass
-from pathlib import Path
+from datetime import timedelta
 from typing import Any
 
-from flask import Flask, Response, abort, jsonify, render_template, request, stream_with_context
+from flask import (
+    Flask,
+    Response,
+    abort,
+    g,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    stream_with_context,
+    url_for,
+)
 from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
+from werkzeug.wrappers.response import Response as BaseResponse
 
 from .. import __version__
 from ..chat import ChatSession
@@ -37,19 +62,25 @@ from ..config import Config
 from ..errors import RAGError
 from ..pipeline import Answer, RAGPipeline
 from ..retriever import Reranker
+from .accounts import User, UserStore
 from .documents import DocumentEntry, DocumentRegistry, UploadError
+from .limits import SlidingWindow
+from .settings import WebSettings
 
 logger = logging.getLogger(__name__)
 
 CSRF_HEADER, CSRF_VALUE = "X-Requested-With", "rag-pdf"
 MAX_SESSIONS = 100
 MAX_QUESTION_CHARS = 2000
+LOGIN_WINDOW_SECONDS = 15 * 60
+PUBLIC_ENDPOINTS = {"login", "login_submit", "health", "static"}
 
 
 @dataclass
 class _Session:
     document: DocumentEntry
     chat: ChatSession
+    owner: int | None  # user id; None in local mode
 
 
 def shared_pipeline_factory(config: Config) -> Callable[[], RAGPipeline]:
@@ -74,29 +105,90 @@ def shared_pipeline_factory(config: Config) -> Callable[[], RAGPipeline]:
 
 def create_app(
     config: Config | None = None,
-    data_dir: str | Path = "data",
+    settings: WebSettings | None = None,
+    *,
     pipeline_factory: Callable[[], RAGPipeline] | None = None,
     executor: Executor | None = None,
-    max_upload_mb: int = 50,
+    users: UserStore | None = None,
 ) -> Flask:
     config = config or Config()
+    settings = settings or WebSettings()
     app = Flask(__name__)
-    app.config["MAX_CONTENT_LENGTH"] = max_upload_mb * 1024 * 1024
-    registry = DocumentRegistry(
-        data_dir,
-        pipeline_factory or shared_pipeline_factory(config),
-        executor or ThreadPoolExecutor(max_workers=1, thread_name_prefix="indexer"),
+    app.config.update(
+        MAX_CONTENT_LENGTH=settings.max_upload_mb * 1024 * 1024,
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=settings.secure_cookies,
+        PERMANENT_SESSION_LIFETIME=timedelta(days=settings.session_days),
     )
+    if settings.auth:
+        assert settings.secret_key is not None  # WebSettings checks this
+        app.secret_key = settings.secret_key.get_secret_value()
+        users = users or UserStore(settings.users_db)
+    if settings.trust_proxy:
+        # client address and scheme from the proxy's X-Forwarded-* headers (one proxy)
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)  # type: ignore[method-assign]
+
+    factory = pipeline_factory or shared_pipeline_factory(config)
+    indexer = executor or ThreadPoolExecutor(max_workers=1, thread_name_prefix="indexer")
+    registries: dict[int | None, DocumentRegistry] = {}
+    registries_lock = threading.Lock()
     sessions: OrderedDict[str, _Session] = OrderedDict()
     sessions_lock = threading.Lock()
-    app.extensions["rag_pdf"] = {"registry": registry, "sessions": sessions}
+    # Failed sign-ins are limited per username and, more loosely, per client address:
+    # many people can share one address (an office, or a proxy without trust_proxy).
+    failed_by_user = SlidingWindow(settings.login_attempts, LOGIN_WINDOW_SECONDS)
+    failed_by_addr = SlidingWindow(settings.login_attempts * 4, LOGIN_WINDOW_SECONDS)
+    questions = SlidingWindow(settings.questions_per_hour, 3600)
+    app.extensions["rag_pdf"] = {
+        "registries": registries,
+        "sessions": sessions,
+        "users": users,
+        "questions": questions,
+    }
+
+    def current_user() -> User | None:
+        return g.get("user")
+
+    def owner() -> int | None:
+        user = current_user()
+        return user.id if user else None
+
+    def registry() -> DocumentRegistry:
+        key = owner()
+        with registries_lock:
+            if key not in registries:
+                folder = settings.data_dir if key is None else settings.user_dir(key)
+                registries[key] = DocumentRegistry(folder, factory, indexer)
+            return registries[key]
 
     # ---- cross-cutting
     @app.before_request
     def require_csrf_header() -> Response | None:
-        if request.method == "POST" and request.headers.get(CSRF_HEADER) != CSRF_VALUE:
+        if (
+            request.method == "POST"
+            and request.endpoint != "login_submit"  # a form: checked by its token
+            and request.headers.get(CSRF_HEADER) != CSRF_VALUE
+        ):
             return _error(403, f"Missing {CSRF_HEADER} header.")
         return None
+
+    @app.before_request
+    def require_login() -> BaseResponse | None:
+        if not settings.auth or users is None:
+            return None
+        user_id, token = session.get("user_id"), session.get("token")
+        user = users.get(user_id) if isinstance(user_id, int) else None
+        if user is not None and hmac.compare_digest(user.session_token, str(token)):
+            g.user = user
+            return None
+        if user_id is not None:
+            session.clear()  # deleted account or changed password: sign out
+        if request.endpoint in PUBLIC_ENDPOINTS:
+            return None
+        if request.path.startswith("/api/"):
+            return _error(401, "Please sign in.")
+        return redirect(url_for("login"))
 
     @app.after_request
     def security_headers(response: Response) -> Response:
@@ -104,41 +196,106 @@ def create_app(
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+            "form-action 'self'; frame-ancestors 'none'"
         )
+        if request.is_secure:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        if settings.auth:
+            response.headers["Cache-Control"] = "no-store"  # pages show a user's data
         return response
 
     @app.errorhandler(HTTPException)
     def http_error(exc: HTTPException) -> Response:
         if request.path.startswith("/api/"):
-            messages = {413: f"The file is larger than {max_upload_mb} MB."}
+            messages = {413: f"The file is larger than {settings.max_upload_mb} MB."}
             return _error(exc.code or 500, messages.get(exc.code or 0, exc.description or ""))
         return exc  # type: ignore[return-value]
 
     # ---- pages
     @app.get("/")
     def index() -> str:
-        return render_template("index.html", version=__version__)
+        return render_template("index.html", version=__version__, user=current_user())
 
     @app.get("/api/health")
     def health() -> Response:
         return jsonify(status="ok", version=__version__)
 
+    # ---- accounts
+    @app.get("/login")
+    def login() -> BaseResponse | str:
+        if not settings.auth:
+            return redirect(url_for("index"))
+        if current_user() is not None:
+            return redirect(url_for("index"))
+        return _login_page()
+
+    @app.post("/login")
+    def login_submit() -> BaseResponse | tuple[str, int]:
+        if not settings.auth or users is None:
+            abort(404)
+        expected = session.pop("login_csrf", None)
+        if not expected or not hmac.compare_digest(expected, request.form.get("csrf", "")):
+            return _login_page("The form expired. Please try again."), 400
+        username = request.form.get("username", "").strip().lower()[:64]
+        password = request.form.get("password", "")
+        user_key, addr_key = [username], [str(request.remote_addr)]
+        wait = max(failed_by_user.retry_after(user_key), failed_by_addr.retry_after(addr_key))
+        if wait:
+            minutes = max(1, round(wait / 60))
+            message = f"Too many failed sign-ins. Try again in {minutes} minute(s)."
+            return _login_page(message, username), 429
+        user = users.authenticate(username, password)
+        if user is None:
+            failed_by_user.record(user_key)
+            failed_by_addr.record(addr_key)
+            logger.warning(
+                "sign-in failed", extra={"username": username, "address": request.remote_addr}
+            )
+            return _login_page("Wrong username or password.", username), 401
+        failed_by_user.clear(user_key)
+        session.clear()  # a fresh session: nothing carries over from before sign-in
+        session.permanent = True
+        session["user_id"], session["token"] = user.id, user.session_token
+        logger.info("signed in", extra={"username": user.username})
+        return redirect(url_for("index"))
+
+    @app.post("/logout")
+    def logout() -> Response:
+        if not settings.auth:
+            abort(404)  # local mode has no sessions (and no secret key to sign them)
+        session.clear()
+        return jsonify(status="ok", login=url_for("login"))
+
+    def _login_page(error: str | None = None, username: str = "") -> str:
+        session["login_csrf"] = secrets.token_urlsafe(32)
+        return render_template(
+            "login.html",
+            version=__version__,
+            csrf=session["login_csrf"],
+            error=error,
+            username=username,
+        )
+
     # ---- documents
     @app.get("/api/documents")
     def list_documents() -> Response:
-        return jsonify(documents=[d.to_json() for d in registry.scan()])
+        return jsonify(documents=[d.to_json() for d in registry().scan()])
 
     @app.post("/api/documents")
     def upload_document() -> tuple[Response, int]:
         file = request.files.get("file")
         if file is None or not file.filename:
             return _error(400, "Choose a PDF file to upload."), 400
+        docs = registry()
+        limit = settings.max_documents_per_user
+        if settings.auth and len(docs.scan()) >= limit:
+            return _error(400, f"You can keep up to {limit} documents."), 400
         try:
-            entry = registry.add_upload(file.filename, file.stream)
+            entry = docs.add_upload(file.filename, file.stream)
         except UploadError as exc:
             return _error(400, str(exc)), 400
-        registry.start_indexing(entry)
+        docs.start_indexing(entry)
         return jsonify(entry.to_json()), 201
 
     @app.get("/api/documents/<doc_id>")
@@ -148,7 +305,7 @@ def create_app(
     @app.post("/api/documents/<doc_id>/index")
     def index_document(doc_id: str) -> tuple[Response, int]:
         entry = _document(doc_id)
-        registry.start_indexing(entry)
+        registry().start_indexing(entry)
         return jsonify(entry.to_json()), 202
 
     # ---- conversations
@@ -160,7 +317,7 @@ def create_app(
             return _error(409, "The document is not indexed yet."), 409
         session_id = uuid.uuid4().hex
         with sessions_lock:
-            sessions[session_id] = _Session(entry, ChatSession(entry.pipeline))
+            sessions[session_id] = _Session(entry, ChatSession(entry.pipeline), owner())
             while len(sessions) > MAX_SESSIONS:
                 sessions.popitem(last=False)  # forget the least recently created
         return jsonify(session_id=session_id, document=entry.to_json()), 201
@@ -172,14 +329,23 @@ def create_app(
 
     @app.post("/api/sessions/<session_id>/ask")
     def ask(session_id: str) -> Response:
-        session = _session(session_id)
+        chat = _session(session_id)
         body = request.get_json(silent=True) or {}
         question = str(body.get("question", "")).strip()
         if not question:
             return _error(400, "Ask a question.")
         if len(question) > MAX_QUESTION_CHARS:
             return _error(400, f"Questions are limited to {MAX_QUESTION_CHARS} characters.")
-        events = _answer_events(session, question)
+        if settings.auth:
+            wait = questions.attempt(f"user:{owner()}")
+            if wait:
+                minutes = max(1, round(wait / 60))
+                return _error(
+                    429,
+                    f"You have asked {settings.questions_per_hour} questions in the last "
+                    f"hour. Try again in {minutes} minute(s).",
+                )
+        events = _answer_events(chat, question)
         return Response(
             stream_with_context(events),
             mimetype="text/event-stream",
@@ -188,17 +354,17 @@ def create_app(
 
     # ---- helpers
     def _document(doc_id: str) -> DocumentEntry:
-        entry = registry.get(doc_id)
+        entry = registry().get(doc_id)
         if entry is None:
             abort(404, "No such document.")
         return entry
 
     def _session(session_id: str) -> _Session:
         with sessions_lock:
-            session = sessions.get(session_id)
-        if session is None:
+            found = sessions.get(session_id)
+        if found is None or found.owner != owner():
             abort(404, "No such conversation. Start a new one.")
-        return session
+        return found
 
     return app
 

@@ -17,7 +17,7 @@
       <section class="panel">
         <h2>Documents</h2>
         <ul id="documents" class="doc-list" aria-live="polite"></ul>
-        <p id="no-documents" class="muted" hidden>No PDFs yet. Upload one, or put PDFs in the data folder.</p>
+        <p id="no-documents" class="muted" hidden>{% if user %}No PDFs yet. Upload one to start.{% else %}No PDFs yet. Upload one, or put PDFs in the data folder.{% endif %}</p>
         <label class="upload button secondary">
           <input id="upload" type="file" accept="application/pdf,.pdf">
           Upload PDF
@@ -25,7 +25,14 @@
         <p id="upload-status" class="muted small" role="status"></p>
       </section>
 
+      {% if user %}
+      <footer class="account small">
+        <span class="muted">Signed in as <strong id="username">{{ user.username }}</strong></span>
+        <button id="logout" class="link-button" type="button">Sign out</button>
+      </footer>
+      {% else %}
       <footer class="muted small">v{{ version }} · runs locally</footer>
+      {% endif %}
     </aside>
 
     <main class="chat" aria-label="Conversation">

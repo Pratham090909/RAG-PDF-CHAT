@@ -3,6 +3,8 @@
 __pycache__/
 *.pyc
 data/*.pdf
+data/users/
+data/*.db
 
 # tooling
 .pytest_cache/

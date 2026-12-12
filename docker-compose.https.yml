@@ -1,0 +1,32 @@
+# Public deployment with automatic HTTPS (Let's Encrypt) through Caddy:
+#
+#   DOMAIN=chat.example.com docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+#
+# The domain's DNS must point at this server, and ports 80 and 443 must be open.
+
+services:
+  app:
+    environment:
+      RAG_WEB_SECURE_COOKIES: "true"  # the browser only sends the session over HTTPS
+      RAG_WEB_TRUST_PROXY: "true"  # client address and scheme come from Caddy
+    ports: !reset []  # only Caddy is exposed
+
+  caddy:
+    image: caddy:2
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN to the server's domain name}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:

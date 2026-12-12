@@ -4,6 +4,8 @@
     rag-pdf eval data/report.pdf --set all --unanswerable --judge
     rag-pdf eval data/report.pdf --set both --retrieval-only --no-expand   # no API key needed
     rag-pdf serve                         # web UI on http://127.0.0.1:5000
+    rag-pdf serve --auth                  # with sign-in, for a shared server
+    rag-pdf users add alice               # create an account for --auth
 
 Options left out fall back to RAG_* environment variables, then to the defaults in Config.
 """
@@ -16,7 +18,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import asdict
 from getpass import getpass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .chat import ChatSession
 from .config import Config
@@ -25,6 +27,9 @@ from .evaluator import CaseResult, Evaluator, UnanswerableResult
 from .llm import LLMClient
 from .logging_utils import setup_logging
 from .pipeline import RAGPipeline, Source
+
+if TYPE_CHECKING:
+    from .web.settings import WebSettings
 
 logger = logging.getLogger(__name__)
 
@@ -135,15 +140,32 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ev.add_argument("--verbose", action="store_true", help="print every answer")
 
-    srv = sub.add_parser("serve", help="local web UI for chatting with PDFs")
-    srv.add_argument("--data-dir", default="data", help="folder with PDFs; uploads go here")
+    srv = sub.add_parser("serve", help="web UI for chatting with PDFs")
+    srv.add_argument("--data-dir", help="folder with PDFs; uploads go here (default: data)")
     srv.add_argument("--host", default="127.0.0.1", help="address to listen on")
     srv.add_argument("--port", type=int, default=5000)
-    srv.add_argument("--max-upload-mb", type=int, default=50)
+    srv.add_argument("--max-upload-mb", type=int)
+    srv.add_argument(
+        "--auth",
+        action="store_true",
+        default=None,
+        help="require sign-in, with a folder of PDFs per user (needs RAG_WEB_SECRET_KEY)",
+    )
     srv.add_argument("--model", dest="llm_model", help="Groq model name")
     srv.add_argument("--final-k", type=int, help="passages sent to the model")
     srv.add_argument("--log-level", choices=["DEBUG", "INFO", "WARNING", "ERROR"])
     srv.add_argument("--log-format", choices=["text", "json"])
+
+    usr = sub.add_parser("users", help="manage web app accounts")
+    usr.add_argument("action", choices=["add", "set-password", "delete", "list"])
+    usr.add_argument("username", nargs="?")
+    usr.add_argument("--users-db", help="account database (default: RAG_WEB_USERS_DB)")
+    usr.add_argument("--data-dir", help="folder with the users' PDFs (default: RAG_WEB_DATA_DIR)")
+    usr.add_argument(
+        "--password-stdin",
+        action="store_true",
+        help="read the password from standard input instead of prompting (for scripts)",
+    )
     return parser
 
 
@@ -309,19 +331,88 @@ def _load_previous(path: str, settings: dict[str, Any]) -> dict[str, Any]:
     return previous
 
 
+LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+
+
+def web_settings(**overrides: Any) -> "WebSettings":
+    """WebSettings from the environment plus the options given on the command line."""
+    from pydantic import ValidationError
+
+    from .web.settings import WebSettings
+
+    try:
+        return WebSettings(**{k: v for k, v in overrides.items() if v is not None})
+    except ValidationError as exc:
+        messages = "; ".join(str(e["msg"]).removeprefix("Value error, ") for e in exc.errors())
+        raise ConfigurationError(messages) from None
+
+
 def run_serve(args: argparse.Namespace, config: Config) -> None:
     from .web import create_app  # Flask is only needed for this command
 
-    if args.host not in {"127.0.0.1", "localhost", "::1"}:
+    settings = web_settings(
+        data_dir=args.data_dir, max_upload_mb=args.max_upload_mb, auth=args.auth
+    )
+    if args.host not in LOOPBACK and not settings.auth:
+        raise ConfigurationError(
+            f"Refusing to listen on {args.host} without sign-in: anyone who can reach this "
+            "machine could use the app and your Groq key. Add --auth (see 'rag-pdf users'), "
+            "or keep the default host 127.0.0.1."
+        )
+    app = create_app(config, settings)
+    mode = "sign-in required" if settings.auth else "local, no sign-in"
+    print(f"RAG PDF Chat on http://{args.host}:{args.port}  ({mode}; Ctrl+C to stop)")
+    if settings.auth and not settings.secure_cookies:
         print(
-            f"Warning: listening on {args.host} makes the app reachable from other "
-            "machines. It has no login; use it only on a network you trust.",
+            "Note: session cookies are also sent over plain HTTP. Behind HTTPS, set "
+            "RAG_WEB_SECURE_COOKIES=true.",
             file=sys.stderr,
         )
-    app = create_app(config, data_dir=args.data_dir, max_upload_mb=args.max_upload_mb)
-    print(f"RAG PDF Chat on http://{args.host}:{args.port}  (Ctrl+C to stop)")
-    # debug stays off: the Werkzeug debugger would let any visitor run code
+    # debug stays off: the Werkzeug debugger would let any visitor run code.
+    # For production use a WSGI server instead (see rag_pdf/web/wsgi.py and the Dockerfile).
     app.run(host=args.host, port=args.port, debug=False, threaded=True)
+
+
+def _read_password(from_stdin: bool) -> str:
+    if from_stdin:
+        return sys.stdin.readline().rstrip("\r\n")
+    password = getpass("Password: ")
+    if getpass("Repeat the password: ") != password:
+        raise ConfigurationError("The passwords don't match.")
+    return password
+
+
+def run_users(args: argparse.Namespace) -> None:
+    import shutil
+
+    from .web.accounts import AccountError, UserStore
+
+    # accounts are managed whether or not the server has sign-in turned on right now
+    settings = web_settings(users_db=args.users_db, data_dir=args.data_dir, auth=False)
+    store = UserStore(settings.users_db)
+    if args.action == "list":
+        accounts = store.list()
+        for username, created in accounts:
+            print(f"{username:32} created {created}")
+        if not accounts:
+            print("No accounts yet. Create one with: rag-pdf users add <username>")
+        return
+    if not args.username:
+        raise ConfigurationError(f"'rag-pdf users {args.action}' needs a username.")
+    try:
+        if args.action == "add":
+            user = store.add(args.username, _read_password(args.password_stdin))
+            print(f"Created {user.username}.")
+        elif args.action == "set-password":
+            store.set_password(args.username, _read_password(args.password_stdin))
+            print(f"Changed the password of {args.username}. Their sessions are signed out.")
+        else:
+            user = store.delete(args.username)
+            folder = settings.user_dir(user.id)
+            shutil.rmtree(folder, ignore_errors=True)
+            print(f"Deleted {user.username} and their documents ({folder}).")
+    except AccountError as exc:
+        raise ConfigurationError(str(exc)) from None
 
 
 def _run_settings(config: Config, args: argparse.Namespace) -> dict[str, Any]:
@@ -352,6 +443,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             run_chat(args, config)
         elif args.command == "serve":
             run_serve(args, config)
+        elif args.command == "users":
+            run_users(args)
         else:
             return run_eval(args, config)
     except (RAGError, FileNotFoundError) as exc:

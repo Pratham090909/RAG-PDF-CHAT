@@ -1,0 +1,24 @@
+# Run the app with sign-in on this machine:
+#
+#   docker compose up -d --build
+#   docker compose exec app rag-pdf users add alice
+#   open http://127.0.0.1:8000
+#
+# For a public server with HTTPS, add docker-compose.https.yml (see the README).
+# .env must set GROQ_API_KEY and RAG_WEB_SECRET_KEY.
+
+services:
+  app:
+    build: .
+    image: rag-pdf-chat
+    env_file: .env
+    volumes:
+      - rag-data:/data
+    ports:
+      # loopback only: reach it from this machine, or through the HTTPS proxy
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+    stop_grace_period: 40s
+
+volumes:
+  rag-data:

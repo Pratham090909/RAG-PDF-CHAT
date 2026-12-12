@@ -27,7 +27,8 @@ Each `[n]` points at the passage the fact came from, and the sources list only t
 - **Evaluation harness**: 45 questions plus 6 multi-turn follow-up conversations and 7 unanswerable questions. It measures retrieval recall and MRR, keyword accuracy, an **LLM judge** for correctness and faithfulness, and abstention, and has a retrieval-only mode that needs no API key. A question whose LLM call fails is reported as an error rather than scored as a wrong answer, a used-up daily quota stops the run cleanly, and `--resume` finishes it later.
 - **Index cache**: the parsed, chunked and embedded document is saved to `.rag_cache/`, keyed by a hash of the PDF and of the indexing settings. Indexing the 10-K drops from 114 s to 0.2 s on later runs. The cache is plain JSON and NumPy files, never pickle, so a tampered cache file cannot run code.
 - **Streaming answers**: the answer is printed as the model writes it. An incremental parser pulls the answer text out of the model's JSON reply, including escapes split across chunks.
-- **Local web app**: `rag-pdf serve` opens a browser chat with PDF upload, streamed answers, clickable citations that show the cited passage, and per-tab conversation memory. It runs only on your machine.
+- **Local web app**: `rag-pdf serve` opens a browser chat with PDF upload, streamed answers, clickable citations that show the cited passage, and per-tab conversation memory. By default it runs only on your machine.
+- **Deployable with user accounts**: `rag-pdf serve --auth`, or the Docker image, adds sign-in. Each person has their own password and sees only their own PDFs and conversations, with per-user limits on uploads and questions to protect the Groq quota. Docker Compose runs it on any server, with an optional Caddy front end for automatic HTTPS.
 - **Timeouts and retries**: each LLM request has a timeout (the client's default is none), and rate limits and server errors are retried with exponential backoff. A question that still fails is reported without ending the chat, and an evaluation run records the error and continues.
 
 ## How it works
@@ -56,9 +57,11 @@ flowchart LR
 | `AnswerFieldStream` | `rag_pdf/streaming.py` | live answer text from a streaming JSON reply |
 | `ChatSession` | `rag_pdf/chat.py` | conversation memory |
 | `Evaluator` | `rag_pdf/evaluator.py` | recall and accuracy scoring |
-| CLI | `rag_pdf/cli.py` | `rag-pdf chat`, `eval` and `serve` commands |
-| `create_app` | `rag_pdf/web/app.py` | Flask app: JSON API and streamed answers |
+| CLI | `rag_pdf/cli.py` | `rag-pdf chat`, `eval`, `serve` and `users` commands |
+| `create_app` | `rag_pdf/web/app.py` | Flask app: JSON API, streamed answers, sign-in |
 | `DocumentRegistry` | `rag_pdf/web/documents.py` | uploads, validation and background indexing |
+| `UserStore` | `rag_pdf/web/accounts.py` | accounts in SQLite with scrypt password hashes |
+| `WebSettings` | `rag_pdf/web/settings.py` | `RAG_WEB_*` settings for the web app and deployment |
 | `setup_logging` | `rag_pdf/logging_utils.py` | text or JSON logs with latency and token counts |
 | `RAGError` and subclasses | `rag_pdf/errors.py` | errors callers can catch |
 
@@ -108,9 +111,9 @@ rag-pdf serve                    # then open http://127.0.0.1:5000
 
 Pick a PDF from `data/` or upload one, wait for the **Ready** badge, and ask questions. Answers stream in as the model writes them. Click a citation such as `[2]` or a page chip to read the passage it came from. **New chat** clears the conversation memory. Options: `--data-dir data`, `--port 5000`, `--max-upload-mb 50`, `--model`, `--final-k`, `--log-level INFO`.
 
-The app is meant for your own machine:
+Without `--auth` the app is meant for your own machine:
 
-- It listens on `127.0.0.1` only, so other computers cannot reach it, and it prints a warning if you change `--host`. There is no login, so don't expose it to a network.
+- It listens on `127.0.0.1` only, so other computers cannot reach it. Without sign-in it refuses to listen on any other address: to share it, see [Deployment](#deployment).
 - Uploads must start with the PDF signature, are capped in size, are saved under a sanitized name, and are identified by a hash of their content (uploading the same file twice reuses it).
 - Every state-changing request needs a custom header that another website cannot send, and pages are served with a strict Content-Security-Policy. The page builds its content without `innerHTML`, so text from a PDF or the model is never run as HTML.
 - The Groq key stays in `.env` on the server and is never sent to the browser.
@@ -174,6 +177,80 @@ answer = pipeline.ask("Where is the company headquartered?")
 print(answer.text, [s.page for s in answer.sources])
 ```
 
+## Deployment
+
+To share the app with other people, turn on accounts. Each person signs in with their own username and password and sees only their own PDFs and conversations. There is no sign-up page: you create the accounts.
+
+### With Docker (recommended)
+
+Needs Docker with Compose 2.24 or later, and a machine with at least 2 GB of RAM. The image includes CPU-only PyTorch and both local models, so the container never downloads anything at start.
+
+1. In `.env`, set `GROQ_API_KEY` and a session secret:
+
+   ```bash
+   python -c "import secrets; print(secrets.token_hex(32))"   # paste as RAG_WEB_SECRET_KEY=...
+   ```
+
+2. Build, start, and create the first account (you are asked for the password):
+
+   ```bash
+   docker compose up -d --build
+   docker compose exec app rag-pdf users add alice
+   ```
+
+3. Open http://127.0.0.1:8000. This port listens on the server itself only.
+
+Accounts, PDFs and the index cache live on the `rag-data` volume, so they survive rebuilds. Manage accounts with `docker compose exec app rag-pdf users list`, `set-password <name>` and `delete <name>`. Deleting an account also deletes its PDFs; changing a password signs that person out everywhere. Logs are JSON lines on standard output (`docker compose logs -f app`).
+
+### Public server with HTTPS
+
+[`docker-compose.https.yml`](docker-compose.https.yml) puts [Caddy](https://caddyserver.com) in front of the app. Caddy gets and renews a Let's Encrypt certificate automatically. The override also makes the session cookie HTTPS-only and closes the app's own port.
+
+On any cloud VM (for example AWS Lightsail, DigitalOcean or Hetzner, 2 GB RAM or more, Ubuntu):
+
+1. Point a domain's DNS `A` record at the server's IP address, and open ports 80 and 443 in its firewall.
+2. Install Docker ([docs.docker.com/engine/install](https://docs.docker.com/engine/install/)), then copy the project and your `.env` to the server.
+3. Start it:
+
+   ```bash
+   DOMAIN=chat.example.com docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+   docker compose exec app rag-pdf users add alice
+   ```
+
+4. Open `https://chat.example.com`.
+
+### Without Docker
+
+```bash
+rag-pdf users add alice                 # accounts are stored in data/users.db
+rag-pdf serve --auth                    # needs RAG_WEB_SECRET_KEY in .env
+```
+
+On Linux or macOS, run it under Gunicorn instead of Flask's development server: `gunicorn rag_pdf.web.wsgi:app --workers 1 --worker-class gthread --threads 16 --timeout 180`, with `RAG_WEB_AUTH=true`. Use **one worker**: conversations and rate limits live in that process's memory.
+
+### Settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `RAG_WEB_SECRET_KEY` | none | Signs the session cookie. Required with accounts; at least 32 characters |
+| `RAG_WEB_MAX_UPLOAD_MB` | 50 | Largest PDF accepted |
+| `RAG_WEB_MAX_DOCUMENTS_PER_USER` | 20 | PDFs each person can keep |
+| `RAG_WEB_QUESTIONS_PER_HOUR` | 60 | Questions per person per hour, which protects your Groq quota |
+| `RAG_WEB_LOGIN_ATTEMPTS` | 5 | Failed sign-ins per account per 15 minutes before a pause (4 times that per IP address) |
+| `RAG_WEB_SESSION_DAYS` | 7 | How long a sign-in lasts |
+| `RAG_WEB_SECURE_COOKIES` | false | Send the cookie over HTTPS only. The HTTPS setup turns it on |
+| `RAG_WEB_TRUST_PROXY` | false | Take the client address from the proxy. Only behind a proxy you run |
+
+The `RAG_*` pipeline settings work in the container as well. The image is built for its two bundled models: to change `RAG_EMBEDDING_MODEL` or `RAG_RERANKER_MODEL`, change the download step in the [`Dockerfile`](Dockerfile) too, because the container runs offline.
+
+### Security
+
+- Passwords are stored as scrypt hashes. Signing in with an unknown username takes as long as with a wrong password, so response times don't reveal which accounts exist.
+- Sessions are signed, HttpOnly, SameSite=Lax cookies. With `RAG_WEB_SECURE_COOKIES` they are also HTTPS-only, and responses carry HSTS. The sign-in form has its own CSRF token.
+- Every request for another person's document or conversation returns 404, so it doesn't reveal that the item exists.
+- The container runs as an unprivileged user, and only Caddy is exposed in the HTTPS setup.
+- The index cache is shared and keyed by the PDF's content. Someone who uploads a PDF that another person has already uploaded gets it indexed faster, which shows that the file was uploaded before. Their documents and conversations stay private.
+
 ## Development
 
 ```bash
@@ -224,14 +301,15 @@ Most of the improvement came from debugging retrieval, not from changing the mod
 - The evaluation covers one filing. With 35 held-out questions, one question moves the score by about 3 points.
 - The models still load on every start (about 10 s), even when the index comes from the cache.
 - Cache entries are never deleted automatically; delete `.rag_cache/` to reclaim space.
+- The deployed app runs as one process: conversations and rate limits are kept in memory, so they reset on restart (accounts and PDFs are kept), and it can't be scaled out to several servers as is.
 - Unit tests cover the pipeline's logic with fake models. Answer quality is measured separately by `rag-pdf eval`, which needs the real models and a Groq key.
 
 ## Roadmap
 
-- Deployment: authentication and a container image for the web app
+- Shared state for more than one server process (sessions in Redis, accounts in Postgres)
 - Generic heading detection for non-SEC documents
 - Evaluation on other filings and non-SEC documents
 
 ## Tech stack
 
-Python, Pydantic Settings, LangChain components, FAISS, rank_bm25, Sentence-Transformers (all-MiniLM-L6-v2 embeddings, ms-marco-MiniLM cross-encoder), pdfplumber, Groq API, Flask.
+Python, Pydantic Settings, LangChain components, FAISS, rank_bm25, Sentence-Transformers (all-MiniLM-L6-v2 embeddings, ms-marco-MiniLM cross-encoder), pdfplumber, Groq API, Flask, SQLite, Gunicorn, Docker, Caddy.

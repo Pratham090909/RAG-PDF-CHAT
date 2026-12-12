@@ -2,6 +2,7 @@
 
 import io
 import json
+import logging
 from concurrent.futures import Future
 
 import pytest
@@ -10,6 +11,7 @@ from rag_pdf import LLMError, RAGPipeline
 from rag_pdf.retriever import Reranker
 from rag_pdf.web import create_app
 from rag_pdf.web.app import MAX_SESSIONS
+from rag_pdf.web.settings import WebSettings
 
 from .conftest import FakeLLM, HashEmbeddings, OverlapScorer, build_pdf
 
@@ -55,10 +57,10 @@ def app(config, data_dir, llm):
             llm=llm,
         )
 
+    settings = WebSettings(_env_file=None, data_dir=data_dir, max_upload_mb=1)
     application = create_app(
-        config, data_dir=data_dir, pipeline_factory=factory,
-        executor=ImmediateExecutor(), max_upload_mb=1,
-    )  # fmt: skip
+        config, settings, pipeline_factory=factory, executor=ImmediateExecutor()
+    )
     application.testing = True
     return application
 
@@ -161,6 +163,15 @@ class TestUpload:
         doc = response.get_json()
         assert doc["status"] == "ready" and doc["name"] == "Annual_Report.pdf"
         assert (data_dir / "Annual_Report.pdf").read_bytes() == pdf
+
+    def test_upload_works_with_info_logging(self, client, tmp_path, caplog):
+        # regression: the upload log line passed extra={"name": ...}, a reserved
+        # LogRecord attribute, so every fresh upload failed with a 500 at INFO level
+        caplog.set_level(logging.INFO, logger="rag_pdf")
+        pdf = build_pdf(tmp_path / "new.pdf", ["Logged upload"]).read_bytes()
+        assert self.upload(client, pdf, "logged.pdf").status_code == 201
+        record = next(r for r in caplog.records if r.getMessage() == "pdf uploaded")
+        assert record.file_name == "logged.pdf"  # type: ignore[attr-defined]
 
     def test_same_file_twice_is_one_document(self, client, tmp_path):
         pdf = build_pdf(tmp_path / "new.pdf", ["Same text"]).read_bytes()

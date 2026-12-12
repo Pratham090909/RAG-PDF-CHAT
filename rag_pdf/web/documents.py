@@ -133,7 +133,8 @@ class DocumentRegistry:
         with self._lock:
             entry = DocumentEntry(doc_id, target.name, target)
             self._entries[doc_id] = entry
-        logger.info("pdf uploaded", extra={"document": doc_id, "name": target.name})
+        # not "name": that is a LogRecord attribute, and logging refuses to overwrite it
+        logger.info("pdf uploaded", extra={"document": doc_id, "file_name": target.name})
         return entry
 
     # ---- indexing
