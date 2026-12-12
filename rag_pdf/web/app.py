@@ -8,10 +8,16 @@
     POST /api/documents                     upload a PDF (multipart field "file")
     GET  /api/documents/<id>                one document's status
     POST /api/documents/<id>/index          start indexing (runs in the background)
-    POST /api/sessions                      start a conversation about a ready document
+    POST /api/sessions                      start a conversation about a ready document,
+                                            or reopen a saved one ("conversation_id")
     POST /api/sessions/<id>/ask             ask a question; the answer streams back as
                                             Server-Sent Events: token*, then done | error
-    POST /api/sessions/<id>/reset           clear the conversation memory
+    POST /api/sessions/<id>/reset           clear the conversation and its saved messages
+    GET  /api/conversations                 saved conversations (?document_id= to filter)
+    POST /api/conversations/<id>/delete     delete a saved conversation
+
+Conversations are saved (see conversations.py) once their first question is answered, so
+they survive a restart: reopening one restores its messages and its memory for follow-ups.
 
 Two modes (see WebSettings):
 
@@ -57,12 +63,13 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.wrappers.response import Response as BaseResponse
 
 from .. import __version__
-from ..chat import ChatSession
+from ..chat import ChatSession, Turn
 from ..config import Config
 from ..errors import RAGError
-from ..pipeline import Answer, RAGPipeline
+from ..pipeline import Answer, RAGPipeline, strip_citations
 from ..retriever import Reranker
 from .accounts import User, UserStore
+from .conversations import Conversation, ConversationStore, Message
 from .documents import DocumentEntry, DocumentRegistry, UploadError
 from .limits import SlidingWindow
 from .settings import WebSettings
@@ -110,6 +117,7 @@ def create_app(
     pipeline_factory: Callable[[], RAGPipeline] | None = None,
     executor: Executor | None = None,
     users: UserStore | None = None,
+    conversations: ConversationStore | None = None,
 ) -> Flask:
     config = config or Config()
     settings = settings or WebSettings()
@@ -130,6 +138,7 @@ def create_app(
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)  # type: ignore[method-assign]
 
     factory = pipeline_factory or shared_pipeline_factory(config)
+    saved = conversations or ConversationStore(settings.conversations_path)
     indexer = executor or ThreadPoolExecutor(max_workers=1, thread_name_prefix="indexer")
     registries: dict[int | None, DocumentRegistry] = {}
     registries_lock = threading.Lock()
@@ -145,6 +154,7 @@ def create_app(
         "sessions": sessions,
         "users": users,
         "questions": questions,
+        "conversations": saved,
     }
 
     def current_user() -> User | None:
@@ -315,16 +325,18 @@ def create_app(
         entry = _document(str(body.get("document_id", "")))
         if entry.status != "ready" or entry.pipeline is None:
             return _error(409, "The document is not indexed yet."), 409
-        session_id = uuid.uuid4().hex
-        with sessions_lock:
-            sessions[session_id] = _Session(entry, ChatSession(entry.pipeline), owner())
-            while len(sessions) > MAX_SESSIONS:
-                sessions.popitem(last=False)  # forget the least recently created
-        return jsonify(session_id=session_id, document=entry.to_json()), 201
+        conversation = None
+        if body.get("conversation_id"):
+            conversation = saved.get(str(body["conversation_id"]), owner())
+            if conversation is None or conversation.document_id != entry.id:
+                abort(404, "No such conversation.")
+        session_id, messages = _open(entry, conversation)
+        return jsonify(session_id=session_id, document=entry.to_json(), messages=messages), 201
 
     @app.post("/api/sessions/<session_id>/reset")
     def reset_session(session_id: str) -> Response:
         _session(session_id).chat.reset()
+        saved.delete(session_id, owner())
         return jsonify(status="ok")
 
     @app.post("/api/sessions/<session_id>/ask")
@@ -345,14 +357,56 @@ def create_app(
                     f"You have asked {settings.questions_per_hour} questions in the last "
                     f"hour. Try again in {minutes} minute(s).",
                 )
-        events = _answer_events(chat, question)
+        user_id = owner()  # the worker thread has no request context
+
+        def save(answer: dict[str, Any]) -> None:
+            saved.add_message(session_id, user_id, chat.document.id, question, answer)
+
+        events = _answer_events(chat, question, save)
         return Response(
             stream_with_context(events),
             mimetype="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
+    @app.get("/api/conversations")
+    def list_conversations() -> Response:
+        document_id = request.args.get("document_id") or None
+        found = saved.for_owner(owner(), document_id)
+        return jsonify(conversations=[c.to_json() for c in found])
+
+    @app.post("/api/conversations/<conversation_id>/delete")
+    def delete_conversation(conversation_id: str) -> Response:
+        if not saved.delete(conversation_id, owner()):
+            abort(404, "No such conversation.")
+        with sessions_lock:
+            open_session = sessions.get(conversation_id)
+            if open_session is not None and open_session.owner == owner():
+                del sessions[conversation_id]
+        return jsonify(status="ok")
+
     # ---- helpers
+    def _open(
+        entry: DocumentEntry, conversation: Conversation | None
+    ) -> tuple[str, list[dict[str, Any]]]:
+        """Start a session for ``entry``: a new conversation, or a saved one with its
+        memory restored. Returns the session id and the saved messages."""
+        assert entry.pipeline is not None
+        chat = ChatSession(entry.pipeline)
+        messages: list[Message] = []
+        if conversation is None:
+            session_id = uuid.uuid4().hex
+        else:
+            session_id = conversation.id
+            messages = saved.messages(conversation.id, owner())
+            chat.turns = [Turn(m.question, strip_citations(m.answer["text"])) for m in messages]
+        with sessions_lock:
+            sessions[session_id] = _Session(entry, chat, owner())
+            sessions.move_to_end(session_id)
+            while len(sessions) > MAX_SESSIONS:
+                sessions.popitem(last=False)  # least recently opened; reopened from disk
+        return session_id, [{"question": m.question, "answer": m.answer} for m in messages]
+
     def _document(doc_id: str) -> DocumentEntry:
         entry = registry().get(doc_id)
         if entry is None:
@@ -362,6 +416,14 @@ def create_app(
     def _session(session_id: str) -> _Session:
         with sessions_lock:
             found = sessions.get(session_id)
+        if found is None:
+            # not open in memory (restart, or dropped beyond the cap): reopen it from disk
+            conversation = saved.get(session_id, owner())
+            entry = registry().get(conversation.document_id) if conversation else None
+            if entry is not None and entry.status == "ready" and entry.pipeline is not None:
+                _open(entry, conversation)
+                with sessions_lock:
+                    found = sessions.get(session_id)
         if found is None or found.owner != owner():
             abort(404, "No such conversation. Start a new one.")
         return found
@@ -390,11 +452,14 @@ def _sse(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-def _answer_events(session: _Session, question: str) -> Iterator[str]:
+def _answer_events(
+    session: _Session, question: str, save: Callable[[dict[str, Any]], None]
+) -> Iterator[str]:
     """Run the question in a worker thread and relay its tokens as they arrive.
 
     ``ChatSession.ask`` reports tokens through a callback; the queue turns that into the
-    generator Flask streams from.
+    generator Flask streams from. An answered question is passed to ``save``; a failure
+    to save is logged and doesn't cost the user the answer.
     """
     events: queue.Queue[tuple[str, dict[str, Any]] | None] = queue.Queue()
 
@@ -404,7 +469,12 @@ def _answer_events(session: _Session, question: str) -> Iterator[str]:
                 answer = session.chat.ask(
                     question, on_token=lambda text: events.put(("token", {"text": text}))
                 )
-            events.put(("done", answer_json(answer)))
+            result = answer_json(answer)
+            try:
+                save(result)
+            except Exception:
+                logger.exception("saving the conversation failed")
+            events.put(("done", result))
         except RAGError as exc:
             events.put(("error", {"message": str(exc)}))
         except Exception:

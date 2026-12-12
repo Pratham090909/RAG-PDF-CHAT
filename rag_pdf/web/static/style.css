@@ -154,6 +154,55 @@ p { margin: 0; }
 
 .doc-name { font-weight: 600; word-break: break-word; }
 
+/* ------------------------------------------------------------ saved conversations */
+
+.conv-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.conv {
+  display: flex;
+  align-items: flex-start;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+
+.conv:hover { border-color: var(--border); }
+.conv.selected { border-color: var(--accent); background: var(--accent-soft); }
+
+.conv-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.conv-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conv-delete { font-size: 1.1rem; margin: 4px 2px 0 0; }
+.conv-delete:hover { color: var(--danger); }
+
+.conv-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
 .badge {
   font-size: 0.75rem;
   font-weight: 600;

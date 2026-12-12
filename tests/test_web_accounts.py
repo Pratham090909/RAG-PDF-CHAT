@@ -13,6 +13,7 @@ from rag_pdf.cli import main
 from rag_pdf.retriever import Reranker
 from rag_pdf.web import create_app
 from rag_pdf.web.accounts import AccountError, UserStore
+from rag_pdf.web.conversations import ConversationStore
 from rag_pdf.web.limits import SlidingWindow
 from rag_pdf.web.settings import WebSettings
 
@@ -286,6 +287,20 @@ class TestPerUserData:
         assert reset.status_code == 404
         assert ask(alice, session_id).status_code == 200
 
+    def test_saved_conversations_are_private(self, app, pdf_bytes):
+        alice, bob = signed_in(app, "alice"), signed_in(app, "bob")
+        session_id = start_session(alice, pdf_bytes)
+        ask(alice, session_id).get_data()
+        [conversation] = alice.get("/api/conversations").get_json()["conversations"]
+
+        assert bob.get("/api/conversations").get_json()["conversations"] == []
+        doc = upload(bob, pdf_bytes).get_json()  # the same PDF, so the same document id
+        reopen = {"document_id": doc["id"], "conversation_id": conversation["id"]}
+        assert bob.post("/api/sessions", headers=HEADERS, json=reopen).status_code == 404
+        delete = bob.post(f"/api/conversations/{conversation['id']}/delete", headers=HEADERS)
+        assert delete.status_code == 404
+        assert len(alice.get("/api/conversations").get_json()["conversations"]) == 1
+
     def test_same_pdf_for_two_users(self, app, pdf_bytes):
         alice, bob = signed_in(app, "alice"), signed_in(app, "bob")
         assert upload(alice, pdf_bytes).status_code == 201
@@ -354,11 +369,16 @@ class TestUsersCommand:
                          password=new) == 0  # fmt: skip
         assert store.authenticate("alice", new) is not None
 
-        folder = tmp_path / "data" / "users" / str(store.find("alice").id)
+        alice_id = store.find("alice").id
+        folder = tmp_path / "data" / "users" / str(alice_id)
         folder.mkdir(parents=True)
         (folder / "x.pdf").write_bytes(b"%PDF-")
+        chats = ConversationStore(tmp_path / "data" / "conversations.db")
+        chats.add_message("c1", alice_id, "doc", "q", {"text": "a"})
+        chats.add_message("c2", 999, "doc", "q", {"text": "a"})  # someone else's
         assert self._run(monkeypatch, tmp_path, "delete", "alice") == 0
         assert store.find("alice") is None and not folder.exists()
+        assert chats.for_owner(alice_id) == [] and len(chats.for_owner(999)) == 1
 
     def test_errors_exit_with_a_message(self, monkeypatch, tmp_path, capsys):
         assert self._run(monkeypatch, tmp_path, "add", "alice", "--password-stdin",
